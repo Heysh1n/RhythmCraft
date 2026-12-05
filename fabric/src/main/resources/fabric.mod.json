@@ -1,0 +1,34 @@
+{
+  "schemaVersion": 1,
+  "id": "rhythmcraft",
+  "version": "${version}",
+  "name": "RhythmCraft",
+  "description": "Modular rhythm minigames for Minecraft mechanics.",
+  "authors": [
+    "hs1n"
+  ],
+  "license": "MIT",
+  "environment": "*",
+  "entrypoints": {
+    "main": [
+      "com.hs1n.rhythmcraft.fabric.RhythmcraftFabric"
+    ],
+    "client": [
+      "com.hs1n.rhythmcraft.fabric.RhythmcraftFabricClient"
+    ],
+    "modmenu": [
+      "com.hs1n.rhythmcraft.fabric.RhythmcraftModMenu"
+    ]
+  },
+  "mixins": [
+    "rhythmcraft.mixins.json"
+  ],
+  "depends": {
+    "fabricloader": ">=0.16.0",
+    "minecraft": ">=1.21.1",
+    "java": ">=21",
+    "architectury": ">=13.0.0",
+    "fabric-api": "*",
+    "heynightlib": ">=1.0.0"
+  }
+}

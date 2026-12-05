@@ -1,0 +1,27 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "com.hs1n.rhythmcraft.mixin",
+  "compatibilityLevel": "JAVA_21",
+  "mixins": [
+    "FishingHookMixin",
+    "ItemCombinerMenuAccessor",
+    "AnvilMenuAccessor",
+    "AnvilMenuMixin",
+    "AbstractFurnaceMenuAccessor",
+    "MerchantMenuAccessor",
+    "AbstractContainerMenuMixin",
+    "EnchantmentMenuAccessor",
+    "EnchantmentMenuMixin",
+    "EnchantmentMixin",
+    "BrewingStandAccessor",
+    "BrushableBlockEntityAccessor",
+    "BrushableBlockEntityMixin"
+  ],
+  "client": [
+    "AnvilScreenMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

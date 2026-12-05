@@ -1,0 +1,43 @@
+modLoader = "javafml"
+loaderVersion = "[4,)"
+license = "MIT"
+
+[[mods]]
+modId = "rhythmcraft"
+version = "${version}"
+displayName = "RhythmCraft"
+authors = "hs1n"
+description = '''
+Modular rhythm minigames for Minecraft mechanics.
+'''
+
+[[mixins]]
+config = "rhythmcraft.mixins.json"
+
+[[dependencies.rhythmcraft]]
+modId = "neoforge"
+type = "required"
+versionRange = "[21.1,)"
+ordering = "NONE"
+side = "BOTH"
+
+[[dependencies.rhythmcraft]]
+modId = "minecraft"
+type = "required"
+versionRange = "[1.21.1,)"
+ordering = "NONE"
+side = "BOTH"
+
+[[dependencies.rhythmcraft]]
+modId = "architectury"
+type = "required"
+versionRange = "[13.0,)"
+ordering = "AFTER"
+side = "BOTH"
+
+[[dependencies.rhythmcraft]]
+modId = "heynightlib"
+type = "required"
+versionRange = "[1.0.0,)"
+ordering = "AFTER"
+side = "BOTH"
