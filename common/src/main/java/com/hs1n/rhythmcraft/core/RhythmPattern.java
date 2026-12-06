@@ -795,25 +795,14 @@ public final class RhythmPattern {
         int totalMisses = unhit + extraMiss;
         double weighted = perfect + good * 0.80;
         double accuracy = totalTargets > 0 ? Math.clamp((weighted - extraMiss * 0.25) / totalTargets, 0.0, 1.0) : 0.0;
-        double comboRatio = totalTargets > 0 ? (double) maxCombo / totalTargets : 0.0;
 
-        HitRating.Outcome outcome;
-        if (totalTargets > 0 && totalMisses == 0 && (perfect + good) == totalTargets) {
-            outcome = HitRating.Outcome.FULL_PERFECT;
-        } else if (accuracy >= cfg.perfectAccuracyThreshold()
-                && comboRatio >= cfg.perfectComboRatioThreshold()
-                && totalMisses <= Math.max(1, totalTargets / 10)) {
-            outcome = HitRating.Outcome.PERFECT;
-        } else if (accuracy >= cfg.successAccuracyThreshold()) {
-            outcome = HitRating.Outcome.SUCCESS;
-        } else {
-            outcome = HitRating.Outcome.FAIL;
-        }
+        SessionGrade grade = SessionGrade.evaluate(totalTargets, perfect, good, totalMisses, accuracy, cfg);
+        HitRating.Outcome outcome = grade.toOutcome();
 
         double mult = Math.min(cfg.maxRewardMultiplier(), 1.0 + maxCombo * cfg.comboMultiplierStep());
         int xpLost = totalMisses * cfg.xpLossPerMiss();
         int xpGained = switch (outcome) {
-            case FAIL -> 0;
+            case FULL_FAIL, FAIL -> 0;
             case SUCCESS -> (int) Math.round(cfg.baseCatchXp() * mult);
             case PERFECT -> (int) Math.round((cfg.baseCatchXp() + cfg.perfectBonusXp()) * mult);
             case FULL_PERFECT -> (int) Math.round((cfg.baseCatchXp() + cfg.perfectBonusXp() * 1.5) * mult);

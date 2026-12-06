@@ -4,6 +4,7 @@ license = "MIT"
 
 [[mods]]
 modId = "rhythmcraft"
+logoFile = "assets/rhythmcraft/icon.png"
 version = "${version}"
 displayName = "RhythmCraft"
 authors = "hs1n"

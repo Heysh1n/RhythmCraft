@@ -39,8 +39,35 @@ public final class RhythmPayloads {
             int perfectBonusXp,
             int noteScrollTimeMs,
             int countdownMs,
-            long serverStartTimeMs
+            long serverStartTimeMs,
+            String catchPreviewId
     ) implements CustomPacketPayload {
+        public StartSessionPayload(
+                long sessionId,
+                int featureOrdinal,
+                long seed,
+                String modeId,
+                double modeExtraParam,
+                String subtitleKey,
+                int accentColor,
+                String timbreName,
+                RhythmPattern.Params patternParams,
+                double perfectWindowMs,
+                double goodWindowMs,
+                double comboMultiplierStep,
+                double maxRewardMultiplier,
+                int xpLossPerMiss,
+                int baseCatchXp,
+                int perfectBonusXp,
+                int noteScrollTimeMs,
+                int countdownMs,
+                long serverStartTimeMs
+        ) {
+            this(sessionId, featureOrdinal, seed, modeId, modeExtraParam, subtitleKey, accentColor, timbreName,
+                    patternParams, perfectWindowMs, goodWindowMs, comboMultiplierStep, maxRewardMultiplier,
+                    xpLossPerMiss, baseCatchXp, perfectBonusXp, noteScrollTimeMs, countdownMs, serverStartTimeMs, "");
+        }
+
         public static final Type<StartSessionPayload> TYPE = new Type<>(id("session_start"));
 
         public static final StreamCodec<FriendlyByteBuf, StartSessionPayload> STREAM_CODEC = StreamCodec.of(
@@ -75,6 +102,7 @@ public final class RhythmPayloads {
                     buf.writeVarInt(p.noteScrollTimeMs);
                     buf.writeVarInt(p.countdownMs);
                     buf.writeLong(p.serverStartTimeMs);
+                    buf.writeUtf(p.catchPreviewId == null ? "" : p.catchPreviewId, 32);
                 },
                 buf -> {
                     long sessionId = buf.readLong();
@@ -93,7 +121,8 @@ public final class RhythmPayloads {
                             sessionId, featureOrdinal, seed, modeId, modeExtraParam, subtitleKey, accentColor, timbreName, pp,
                             buf.readDouble(), buf.readDouble(), buf.readDouble(), buf.readDouble(),
                             buf.readVarInt(), buf.readVarInt(), buf.readVarInt(),
-                            buf.readVarInt(), buf.readVarInt(), buf.readLong()
+                            buf.readVarInt(), buf.readVarInt(), buf.readLong(),
+                            buf.readUtf(32)
                     );
                 }
         );
@@ -132,6 +161,7 @@ public final class RhythmPayloads {
                     int count = Math.clamp(buf.readVarInt(), 0, MAX_ENCODED_INPUTS);
                     List<HitRating.NoteInput> list = new ArrayList<>(count);
                     for (int i = 0; i < count; i++) {
+                        if (buf.readableBytes() < 2) break;
                         list.add(new HitRating.NoteInput(buf.readVarInt(), buf.readVarInt()));
                     }
                     return new FinishSessionPayload(sessionId, featureOrdinal, elapsed, list);
@@ -211,14 +241,14 @@ public final class RhythmPayloads {
                     buf.writeDouble(p.rewardMultiplier);
                     buf.writeVarInt(p.xpGained);
                     buf.writeVarInt(p.xpLost);
-                    buf.writeUtf(p.summaryText == null ? "" : p.summaryText, 256);
+                    buf.writeUtf(p.summaryText == null ? "" : (p.summaryText.length() > 384 ? p.summaryText.substring(0, 381) + "..." : p.summaryText), 384);
                     buf.writeBoolean(p.bonusTriggered);
                 },
                 buf -> new SessionResultPayload(
                         buf.readLong(), buf.readVarInt(), buf.readVarInt(), buf.readVarInt(),
                         buf.readVarInt(), buf.readVarInt(), buf.readVarInt(), buf.readVarInt(),
                         buf.readDouble(), buf.readDouble(), buf.readVarInt(), buf.readVarInt(),
-                        buf.readUtf(256), buf.readBoolean()
+                        buf.readUtf(384), buf.readBoolean()
                 )
         );
 

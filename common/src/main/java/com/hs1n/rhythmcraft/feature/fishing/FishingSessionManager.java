@@ -109,6 +109,7 @@ public final class FishingSessionManager {
         float effectiveLuck = luck + player.getLuck();
         List<ItemStack> preRolledLoot = FishingLoot.rollLoot(level, hook, rodStack, effectiveLuck, BuiltInLootTables.FISHING);
         FishingTier tier = FishingLoot.classifyTier(preRolledLoot);
+        FishingCatchPreview catchPreview = FishingLoot.detectCatchPreview(preRolledLoot, tier);
         RhythmCraftConfig.TierProfile tp = cfg.tierProfile(tier);
 
         if (!tp.enabled) {
@@ -151,6 +152,7 @@ public final class FishingSessionManager {
                 tier.translationKey(), tier.accentColor(), timbre,
                 params, evalCfg, cfg.noteScrollTimeMs, countdownMs,
                 cfg.sessionTimeoutMs + countdownMs, cfg.maxLatencyToleranceMs,
+                catchPreview.id(),
                 createHandler(session)
         );
         if (!started) {

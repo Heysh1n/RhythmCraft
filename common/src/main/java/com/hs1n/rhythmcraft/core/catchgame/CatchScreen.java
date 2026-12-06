@@ -47,7 +47,7 @@ public final class CatchScreen extends RhythmScreenBase {
     private boolean tempoShiftCued;
     private int tempoBannerUntilMs = -1;
 
-    private int combo, maxCombo, perfects, goods, misses;
+    private int combo, maxCombo, perfects, goods, misses, perfectStreak;
     private String judgeKey = "";
     private int judgeColor = 0xFFFFFFFF;
     private int judgeUntilMs = -1;
@@ -129,23 +129,29 @@ public final class CatchScreen extends RhythmScreenBase {
 
             if (dist <= PERFECT_RADIUS_NORM) {
                 perfects++;
+                perfectStreak++;
                 if (++combo > maxCombo) maxCombo = combo;
                 recordedInputs.add(new HitRating.NoteInput(drop.index(), drop.timeMs()));
                 showJudge(HitRating.PERFECT, totalMs);
                 flash(HitRating.PERFECT.color(), totalMs);
                 bursts.add(new CatchBurst(dropX, catchY, HitRating.PERFECT.color(), totalMs));
-                RhythmSoundPlayer.playNoteHit(startPayload.timbreName(), drop.pitchStep(), true);
+                if (perfectStreak >= RhythmSoundPlayer.PERFECT_CHORD_MIN_STREAK) {
+                    spawnPerfectMultiNoteBurst(dropX, catchY, perfectStreak);
+                }
+                RhythmSoundPlayer.playNoteHit(startPayload.timbreName(), drop.pitchStep(), true, perfectStreak);
             } else if (dist <= GOOD_RADIUS_NORM) {
                 goods++;
+                perfectStreak = 0;
                 if (++combo > maxCombo) maxCombo = combo;
                 recordedInputs.add(new HitRating.NoteInput(drop.index(), drop.timeMs() + goodOffsetMs));
                 showJudge(HitRating.GOOD, totalMs);
                 flash(HitRating.GOOD.color(), totalMs);
                 bursts.add(new CatchBurst(dropX, catchY, HitRating.GOOD.color(), totalMs));
-                RhythmSoundPlayer.playNoteHit(startPayload.timbreName(), drop.pitchStep(), false);
+                RhythmSoundPlayer.playNoteHit(startPayload.timbreName(), drop.pitchStep(), false, 0);
             } else {
                 misses++;
                 combo = 0;
+                perfectStreak = 0;
                 showJudge(HitRating.MISS, totalMs);
                 flash(HitRating.MISS.color(), totalMs);
                 RhythmSoundPlayer.playMiss();
@@ -266,6 +272,21 @@ public final class CatchScreen extends RhythmScreenBase {
         if (phase == Phase.AWAITING_RESULT) {
             g.centeredText(this.font, Component.translatable("rhythmcraft.awaiting_result").withStyle(ChatFormatting.AQUA),
                     centerX, stageY + STAGE_H / 2 - 4, accentColor);
+        }
+
+        renderPerfectMultiNoteParticles(g);
+        if (!inCountdown && perfectStreak >= RhythmSoundPlayer.PERFECT_CHORD_MIN_STREAK) {
+            renderPerfectChordBadge(g, centerX, catchY - 38, perfectStreak);
+        }
+        int previewW = fishingCatchPreviewWidth();
+        if (previewW > 0) {
+            if (stageX + stageW + 8 + previewW < this.width - 4) {
+                renderFishingCatchPreview(g, stageX + stageW + 8, stageY + 8);
+            } else if (stageY >= 26) {
+                renderFishingCatchPreviewCentered(g, centerX, stageY - 24);
+            } else {
+                renderFishingCatchPreview(g, stageX + stageW - previewW - 6, playTopY + 4);
+            }
         }
     }
 

@@ -22,6 +22,7 @@ public enum HitRating {
     }
 
     public enum Outcome {
+        FULL_FAIL("rhythmcraft.fishing.result.full_fail", 0xFFB71C1C),
         FAIL("rhythmcraft.fishing.result.fail", 0xFFFF5555),
         SUCCESS("rhythmcraft.fishing.result.success", 0xFF4ADE4A),
         PERFECT("rhythmcraft.fishing.result.perfect", 0xFFFFD700),
@@ -43,8 +44,16 @@ public enum HitRating {
             return accentColor;
         }
 
+        public boolean isFullFail() {
+            return this == FULL_FAIL;
+        }
+
+        public boolean isFailure() {
+            return this == FAIL || this == FULL_FAIL;
+        }
+
         public boolean isSuccess() {
-            return this != FAIL;
+            return this != FAIL && this != FULL_FAIL;
         }
 
         public boolean isPerfectOrBetter() {
@@ -53,6 +62,10 @@ public enum HitRating {
 
         public boolean isFullPerfect() {
             return this == FULL_PERFECT;
+        }
+
+        public SessionGrade grade() {
+            return SessionGrade.fromOutcome(this);
         }
 
         public static Outcome fromOrdinal(int ordinal) {

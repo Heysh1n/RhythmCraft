@@ -41,7 +41,7 @@ public final class RhythmSoundPlayer {
             case FULL_PERFECT -> SoundEvents.NOTE_BLOCK_CHIME.value();
             case PERFECT -> SoundEvents.NOTE_BLOCK_BELL.value();
             case SUCCESS -> SoundEvents.NOTE_BLOCK_PLING.value();
-            case FAIL -> SoundEvents.NOTE_BLOCK_BASS.value();
+            case FAIL, FULL_FAIL -> SoundEvents.NOTE_BLOCK_BASS.value();
         };
     }
 
@@ -61,8 +61,36 @@ public final class RhythmSoundPlayer {
                 downbeat ? 0.28f : 0.16f);
     }
 
+    public static final int PERFECT_CHORD_MIN_STREAK = 3;
+
     public static void playNoteHit(String timbre, int pitchStep, boolean perfect) {
-        playUi(resolveTimbre(timbre), RhythmPattern.notePitch(pitchStep), perfect ? 0.85f : 0.65f);
+        playNoteHit(timbre, pitchStep, perfect, 0);
+    }
+
+    public static void playNoteHit(String timbre, int pitchStep, boolean perfect, int perfectStreak) {
+        int clamped = Math.clamp(pitchStep, 0, 24);
+        playUi(resolveTimbre(timbre), RhythmPattern.notePitch(clamped), perfect ? 0.85f : 0.65f);
+        if (perfect && perfectStreak >= PERFECT_CHORD_MIN_STREAK) {
+            playPerfectComboChord(timbre, clamped, perfectStreak);
+        }
+    }
+
+    /**
+     * Plays polyphonic harmony voices (major third + perfect fifth, plus octave shimmer at 6+ streak)
+     * layered on top of the root note when the player maintains a consecutive PERFECT streak >= 3.
+     */
+    public static void playPerfectComboChord(String timbre, int rootPitchStep, int perfectStreak) {
+        if (perfectStreak < PERFECT_CHORD_MIN_STREAK) return;
+        int root = Math.clamp(rootPitchStep, 0, 24);
+        int third = Math.min(24, root + 4);
+        int fifth = Math.min(24, root + 7);
+        float intensity = Math.min(1.0f, 0.50f + (perfectStreak - PERFECT_CHORD_MIN_STREAK) * 0.08f);
+        playUi(SoundEvents.NOTE_BLOCK_CHIME.value(), RhythmPattern.notePitch(third), 0.52f * intensity);
+        playUi(SoundEvents.NOTE_BLOCK_BELL.value(), RhythmPattern.notePitch(fifth), 0.46f * intensity);
+        if (perfectStreak >= 6) {
+            int octave = Math.min(24, root + 12);
+            playUi(SoundEvents.NOTE_BLOCK_PLING.value(), RhythmPattern.notePitch(octave), 0.44f);
+        }
     }
 
     public static void playDuelAttackPeak(int direction) {
@@ -71,9 +99,17 @@ public final class RhythmSoundPlayer {
     }
 
     public static void playDuelParry(String timbre, int pitchStep, boolean perfect) {
-        playUi(resolveTimbre(timbre), RhythmPattern.notePitch(pitchStep), perfect ? 0.85f : 0.68f);
+        playDuelParry(timbre, pitchStep, perfect, 0);
+    }
+
+    public static void playDuelParry(String timbre, int pitchStep, boolean perfect, int perfectStreak) {
+        int clamped = Math.clamp(pitchStep, 0, 24);
+        playUi(resolveTimbre(timbre), RhythmPattern.notePitch(clamped), perfect ? 0.85f : 0.68f);
         if (perfect) {
-            playUi(SoundEvents.NOTE_BLOCK_IRON_XYLOPHONE.value(), RhythmPattern.notePitch(Math.min(24, pitchStep + 4)), 0.50f);
+            playUi(SoundEvents.NOTE_BLOCK_IRON_XYLOPHONE.value(), RhythmPattern.notePitch(Math.min(24, clamped + 4)), 0.50f);
+            if (perfectStreak >= PERFECT_CHORD_MIN_STREAK) {
+                playPerfectComboChord(timbre, clamped, perfectStreak);
+            }
         }
     }
 
@@ -94,6 +130,12 @@ public final class RhythmSoundPlayer {
         playUi(SoundEvents.NOTE_BLOCK_CHIME.value(), RhythmPattern.notePitch(20), 0.55f);
     }
 
+    public static void playHeartbeat(boolean secondary) {
+        playUi(SoundEvents.NOTE_BLOCK_BASEDRUM.value(),
+                secondary ? 0.62f : 0.78f,
+                secondary ? 0.42f : 0.56f);
+    }
+
     public static void playOutcome(HitRating.Outcome outcome, String timbre) {
         switch (outcome) {
             case FULL_PERFECT -> {
@@ -107,6 +149,10 @@ public final class RhythmSoundPlayer {
             }
             case SUCCESS -> playUi(outcomeSound(outcome), RhythmPattern.notePitch(17), 0.80f);
             case FAIL -> playUi(outcomeSound(outcome), RhythmPattern.notePitch(3), 0.80f);
+            case FULL_FAIL -> {
+                playUi(SoundEvents.NOTE_BLOCK_BASS.value(), RhythmPattern.notePitch(1), 0.90f);
+                playUi(SoundEvents.NOTE_BLOCK_DIDGERIDOO.value(), RhythmPattern.notePitch(0), 0.75f);
+            }
         }
     }
 }

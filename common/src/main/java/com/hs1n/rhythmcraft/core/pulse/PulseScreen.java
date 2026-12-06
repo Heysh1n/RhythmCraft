@@ -26,8 +26,12 @@ public final class PulseScreen extends RhythmScreenBase {
     private final RhythmPattern.PulseChart chart;
     private final long startNano;
     private final boolean[] resolved;
+    private final boolean[] heartLubPlayed;
+    private final boolean[] heartDubPlayed;
     private final List<HitRating.NoteInput> recordedInputs = new ArrayList<>();
     private final List<Shockwave> waves = new ArrayList<>();
+    private int lastHeartPulseMs = -10_000;
+    private boolean lastHeartSecondary;
 
     private boolean spaceDown;
     private int lastCountdownSec = -1;
@@ -37,7 +41,7 @@ public final class PulseScreen extends RhythmScreenBase {
     private boolean tempoShiftCued;
     private int tempoBannerUntilMs = -1;
 
-    private int combo, maxCombo, perfects, goods, misses;
+    private int combo, maxCombo, perfects, goods, misses, perfectStreak;
     private String judgeKey = "";
     private int judgeColor = 0xFFFFFFFF;
     private int judgeUntilMs = -1;
@@ -48,6 +52,8 @@ public final class PulseScreen extends RhythmScreenBase {
         super(Component.translatable("rhythmcraft.mode.pulse"), payload);
         this.chart = RhythmPattern.generatePulse(payload.seed(), payload.patternParams());
         this.resolved = new boolean[chart.beatsToHit().size()];
+        this.heartLubPlayed = new boolean[chart.beatsToHit().size()];
+        this.heartDubPlayed = new boolean[chart.beatsToHit().size()];
         this.startNano = System.nanoTime();
         this.goCued = countdownMs <= 0;
     }
@@ -86,18 +92,42 @@ public final class PulseScreen extends RhythmScreenBase {
         }
 
         double goodWin = startPayload.goodWindowMs();
+        double bpmNow = Math.max(40.0, startPayload.patternParams().bpm());
+        if (chart.tempoShiftTimeMs() > 0 && elapsedMs >= chart.tempoShiftTimeMs()) {
+            bpmNow *= Math.max(0.75, startPayload.patternParams().tempoChangeMultiplier());
+        }
+        double beatMs = 60000.0 / bpmNow;
+        int lubLeadMs = Math.clamp((int) Math.round(beatMs * 0.42), 160, 320);
+        int dubLeadMs = Math.clamp((int) Math.round(beatMs * 0.16), 70, 140);
+
         List<RhythmPattern.PulseBeat> hits = chart.beatsToHit();
         for (int i = 0; i < hits.size(); i++) {
-            if (resolved[i]) continue;
             RhythmPattern.PulseBeat b = hits.get(i);
+            int dt = b.timeMs() - elapsedMs;
+            // Heart Beat ("lub-dub") low basedrum cues ahead of each target beat
+            if (!resolved[i]) {
+                if (!heartLubPlayed[i] && dt <= lubLeadMs && dt > dubLeadMs) {
+                    heartLubPlayed[i] = true;
+                    lastHeartPulseMs = totalMs;
+                    lastHeartSecondary = false;
+                    RhythmSoundPlayer.playHeartbeat(false);
+                } else if (!heartDubPlayed[i] && dt <= dubLeadMs && dt >= -20) {
+                    heartDubPlayed[i] = true;
+                    lastHeartPulseMs = totalMs;
+                    lastHeartSecondary = true;
+                    RhythmSoundPlayer.playHeartbeat(true);
+                }
+            }
+            if (resolved[i]) continue;
             if (elapsedMs - b.timeMs() > goodWin) {
                 resolved[i] = true;
                 misses++;
                 combo = 0;
+                perfectStreak = 0;
                 showJudge(HitRating.MISS, totalMs);
                 coreFlash(HitRating.MISS.color(), totalMs);
                 RhythmSoundPlayer.playMiss();
-            } else if (b.timeMs() > elapsedMs + goodWin) {
+            } else if (dt > lubLeadMs + 60) {
                 break;
             }
         }
@@ -139,20 +169,26 @@ public final class PulseScreen extends RhythmScreenBase {
             boolean perfect = bestDelta <= perfectWin;
             if (perfect) {
                 perfects++;
+                perfectStreak++;
                 showJudge(HitRating.PERFECT, totalMs);
                 coreFlash(HitRating.PERFECT.color(), totalMs);
                 waves.add(new Shockwave(HitRating.PERFECT.color(), totalMs));
+                if (perfectStreak >= RhythmSoundPlayer.PERFECT_CHORD_MIN_STREAK) {
+                    spawnPerfectMultiNoteBurst(this.width / 2, this.height / 2 + 6, perfectStreak);
+                }
             } else {
                 goods++;
+                perfectStreak = 0;
                 showJudge(HitRating.GOOD, totalMs);
                 coreFlash(HitRating.GOOD.color(), totalMs);
                 waves.add(new Shockwave(HitRating.GOOD.color(), totalMs));
             }
             if (++combo > maxCombo) maxCombo = combo;
-            RhythmSoundPlayer.playNoteHit(startPayload.timbreName(), matched.pitchStep(), perfect);
+            RhythmSoundPlayer.playNoteHit(startPayload.timbreName(), matched.pitchStep(), perfect, perfectStreak);
         } else {
             misses++;
             combo = 0;
+            perfectStreak = 0;
             showJudge(HitRating.MISS, totalMs);
             coreFlash(HitRating.MISS.color(), totalMs);
             waves.add(new Shockwave(HitRating.MISS.color(), totalMs));
@@ -176,15 +212,31 @@ public final class PulseScreen extends RhythmScreenBase {
         HudDrawHelper.drawProgressBar(g, hudX + 4, hudY + 14, hudW - 8, 3, progress, 0xAA1F2433, accentColor);
 
         double bpm = Math.max(40.0, startPayload.patternParams().bpm());
+        if (!inCountdown && chart.tempoShiftTimeMs() > 0 && elapsedMs >= chart.tempoShiftTimeMs()) {
+            bpm *= Math.max(0.75, startPayload.patternParams().tempoChangeMultiplier());
+        }
         double beatFrac = (Math.max(0, totalMs) / (60000.0 / bpm)) % 1.0;
-        int corePulse = (int) Math.round((1.0 - beatFrac) * 4.0);
+        float bpmHeart = heartbeatWave(beatFrac);
+        int pulseAge = totalMs - lastHeartPulseMs;
+        float cueKick = (pulseAge >= 0 && pulseAge < 150)
+                ? (1.0f - (float) pulseAge / 150.0f) * (lastHeartSecondary ? 1.0f : 0.72f)
+                : 0.0f;
+        float heartStrength = Math.clamp(Math.max(bpmHeart, cueKick), 0.0f, 1.0f);
+        int corePulse = Math.round(heartStrength * 8.0f);
+        int ringPulse = Math.round(heartStrength * 3.0f);
 
-        HudDrawHelper.fillCircle(g, centerX, centerY, TARGET_RADIUS + 4, 0x990A0D14);
+        HudDrawHelper.fillCircle(g, centerX, centerY, TARGET_RADIUS + 4 + ringPulse, 0x990A0D14);
         int ringCol = totalMs < coreFlashUntilMs ? coreFlashColor : accentColor;
-        HudDrawHelper.drawCircleOutline(g, centerX, centerY, TARGET_RADIUS, 3, ringCol);
+        int heartGlowCol = totalMs < coreFlashUntilMs ? coreFlashColor : 0xFFFF4D6D;
+        if (heartStrength > 0.15f) {
+            HudDrawHelper.drawCircleOutline(g, centerX, centerY, TARGET_RADIUS + 3 + ringPulse, 2,
+                    HudDrawHelper.withAlpha(heartGlowCol, heartStrength * 0.55f));
+        }
+        HudDrawHelper.drawCircleOutline(g, centerX, centerY, TARGET_RADIUS + ringPulse / 2, 3, ringCol);
         HudDrawHelper.drawCircleOutline(g, centerX, centerY, TARGET_RADIUS - 6, 1, HudDrawHelper.withAlpha(ringCol, 0.35f));
-        HudDrawHelper.fillCircle(g, centerX, centerY, 9 + corePulse, HudDrawHelper.withAlpha(ringCol, 0.55f));
-        HudDrawHelper.fillCircle(g, centerX, centerY, 4, 0xEEFFFFFF);
+        HudDrawHelper.fillCircle(g, centerX, centerY, 9 + corePulse,
+                HudDrawHelper.withAlpha(heartStrength > 0.35f ? heartGlowCol : ringCol, 0.45f + heartStrength * 0.42f));
+        HudDrawHelper.fillCircle(g, centerX, centerY, 4 + (heartStrength > 0.55f ? 1 : 0), 0xEEFFFFFF);
 
         for (Shockwave w : waves) {
             float p = (float) (totalMs - w.createdMs()) / 380.0f;
@@ -261,6 +313,19 @@ public final class PulseScreen extends RhythmScreenBase {
             g.centeredText(this.font, Component.translatable("rhythmcraft.awaiting_result").withStyle(ChatFormatting.AQUA),
                     centerX, centerY - 4, accentColor);
         }
+
+        renderPerfectMultiNoteParticles(g);
+        if (!inCountdown && perfectStreak >= RhythmSoundPlayer.PERFECT_CHORD_MIN_STREAK) {
+            renderPerfectChordBadge(g, centerX, centerY - TARGET_RADIUS - 22, perfectStreak);
+        }
+        int previewW = fishingCatchPreviewWidth();
+        if (previewW > 0) {
+            if (hudX > previewW + 12) {
+                renderFishingCatchPreview(g, 8, 8);
+            } else {
+                renderFishingCatchPreviewCentered(g, centerX, this.height - 40);
+            }
+        }
     }
 
     private void showJudge(HitRating rating, int totalMs) {
@@ -272,6 +337,17 @@ public final class PulseScreen extends RhythmScreenBase {
     private void coreFlash(int color, int totalMs) {
         this.coreFlashColor = color;
         this.coreFlashUntilMs = totalMs + 180;
+    }
+
+    private static float heartbeatWave(double phase01) {
+        // Two-peak systolic/diastolic cardiac envelope ("lub-dub") synced to BPM
+        if (phase01 < 0.14) {
+            return (float) Math.sin((phase01 / 0.14) * Math.PI);
+        }
+        if (phase01 >= 0.20 && phase01 < 0.34) {
+            return 0.78f * (float) Math.sin(((phase01 - 0.20) / 0.14) * Math.PI);
+        }
+        return 0.0f;
     }
 
     @Override

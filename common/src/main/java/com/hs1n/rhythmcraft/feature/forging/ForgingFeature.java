@@ -1,5 +1,7 @@
 package com.hs1n.rhythmcraft.feature.forging;
 
+import com.hs1n.heynightlib.util.AnvilGuard;
+import com.hs1n.heynightlib.util.EnchantmentMergeAnalyzer;
 import com.hs1n.rhythmcraft.config.RhythmCraftConfig;
 import com.hs1n.rhythmcraft.core.HitRating;
 import com.hs1n.rhythmcraft.core.RhythmFeatureType;
@@ -14,6 +16,8 @@ import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.world.Container;
 import net.minecraft.world.entity.item.ItemEntity;
@@ -55,6 +59,14 @@ public final class ForgingFeature {
         ItemStack result = resultSlot.getItem().copy();
         if (input0.isEmpty() || result.isEmpty()) return false;
 
+        // Pre-merge conflict check from HeyNightLib: notify player if enchantments will be lost
+        EnchantmentMergeAnalyzer.MergeAnalysis mergeAnalysis = AnvilGuard.inspect(input0, input1, result);
+        if (mergeAnalysis.hasLoss()) {
+            Component warning = mergeAnalysis.bannerWarning();
+            player.sendOverlayMessage(warning);
+            player.sendSystemMessage(warning);
+        }
+
         int repairCountCost = anvilAcc.rhythmcraft$repairItemCountCost();
         boolean onlyRenaming = anvilAcc.rhythmcraft$onlyRenaming();
 
@@ -83,13 +95,45 @@ public final class ForgingFeature {
                 new RhythmSessionHub.SessionHandler() {
                     @Override
                     public RhythmSessionHub.OutcomeDetail onComplete(ServerPlayer sp, HitRating.EvalResult eval) {
-                        boolean fullPerfect = eval.outcome().isFullPerfect();
-                        boolean perfect = eval.outcome().isPerfectOrBetter();
-                        boolean success = eval.outcome().isSuccess();
+                        HitRating.Outcome outcome = eval.outcome();
+
+                        // FAIL: XP is spent, items are NOT merged (returned untouched)
+                        if (outcome == HitRating.Outcome.FAIL) {
+                            if (!sp.hasInfiniteMaterials() && cost > 0) {
+                                sp.giveExperienceLevels(-Math.min(sp.experienceLevel, cost));
+                            }
+                            returnInputs(sp, anvilLevel, anvilPos, input0, input1);
+                            anvilLevel.playSound(null, anvilPos, SoundEvents.ANVIL_LAND, SoundSource.BLOCKS, 0.7f, 0.65f);
+                            String msg = Component.translatable("rhythmcraft.forging.result.fail",
+                                    input0.getHoverName().getString(), cost).getString();
+                            return new RhythmSessionHub.OutcomeDetail(msg, false, 0, 0);
+                        }
+
+                        // FULL_FAIL: XP is spent, items are NOT merged, and ALL enchantments on target item are wiped
+                        if (outcome.isFullFail()) {
+                            if (!sp.hasInfiniteMaterials() && cost > 0) {
+                                sp.giveExperienceLevels(-Math.min(sp.experienceLevel, cost));
+                            }
+                            ItemStack wipedTarget = input0.copy();
+                            String wipedNames = formatExistingEnchantments(wipedTarget);
+                            EnchantmentHelper.setEnchantments(wipedTarget, ItemEnchantments.EMPTY);
+                            returnInputs(sp, anvilLevel, anvilPos, wipedTarget, input1);
+                            anvilLevel.playSound(null, anvilPos, SoundEvents.ANVIL_DESTROY, SoundSource.BLOCKS, 0.9f, 0.75f);
+                            String msg = wipedNames.isEmpty()
+                                    ? Component.translatable("rhythmcraft.forging.result.full_fail_none",
+                                            wipedTarget.getHoverName().getString(), cost).getString()
+                                    : Component.translatable("rhythmcraft.forging.result.full_fail_wiped",
+                                            wipedTarget.getHoverName().getString(), wipedNames, cost).getString();
+                            return new RhythmSessionHub.OutcomeDetail(msg, false, 0, 0);
+                        }
+
+                        // SUCCESS / PERFECT / FULL_PERFECT
+                        boolean fullPerfect = outcome.isFullPerfect();
+                        boolean perfect = outcome.isPerfectOrBetter();
 
                         double discount = fullPerfect ? Math.clamp(cfg.fullPerfectCostDiscount, 0.0, 0.95)
                                 : (perfect ? Math.clamp(cfg.perfectCostDiscount, 0.0, 0.90)
-                                : (success ? Math.clamp(cfg.goodCostDiscount, 0.0, 0.90) : 0.0));
+                                : Math.clamp(cfg.goodCostDiscount, 0.0, 0.90));
                         int refundedLvls = discount > 0.0 ? (int) Math.round(cost * discount) : 0;
                         if (discount > 0.0 && refundedLvls == 0 && cost > 1) refundedLvls = 1;
                         int finalCost = Math.max(0, cost - refundedLvls);
@@ -133,7 +177,7 @@ public final class ForgingFeature {
                         giveOrDrop(sp, output);
                         giveOrDrop(sp, leftover1);
 
-                        boolean skipDamage = success && cfg.preventAnvilDamageOnSuccess;
+                        boolean skipDamage = cfg.preventAnvilDamageOnSuccess;
                         applyAnvilSoundAndDamage(sp, anvilLevel, anvilPos, skipDamage);
 
                         int saved = Math.max(0, cost - finalCost);
@@ -144,15 +188,15 @@ public final class ForgingFeature {
                         } else if (restoredDurability > 0) {
                             text = Component.translatable("rhythmcraft.forging.result.bonus_durability",
                                     output.getHoverName().getString(), saved, restoredDurability).getString();
-                        } else if (success) {
+                        } else {
                             text = Component.translatable("rhythmcraft.forging.result.bonus",
                                     output.getHoverName().getString(), saved).getString();
-                        } else {
-                            text = Component.translatable("rhythmcraft.forging.result.vanilla",
-                                    output.getHoverName().getString()).getString();
+                        }
+                        if (mergeAnalysis.hasLoss()) {
+                            text += " (-" + mergeAnalysis.lostNamesCsv() + ")";
                         }
                         return new RhythmSessionHub.OutcomeDetail(
-                                text, success && (saved > 0 || restoredDurability > 0 || !bonusEnchantName.isEmpty() || skipDamage), 0, 0);
+                                text, saved > 0 || restoredDurability > 0 || !bonusEnchantName.isEmpty() || skipDamage, 0, 0);
                     }
 
                     @Override
@@ -170,6 +214,17 @@ public final class ForgingFeature {
             menu.broadcastChanges();
         }
         return started;
+    }
+
+    private static String formatExistingEnchantments(ItemStack stack) {
+        ItemEnchantments existing = EnchantmentHelper.getEnchantmentsForCrafting(stack);
+        if (existing.isEmpty()) return "";
+        StringBuilder sb = new StringBuilder();
+        existing.entrySet().forEach(entry -> {
+            if (!sb.isEmpty()) sb.append(", ");
+            sb.append(Enchantment.getFullname(entry.getKey(), entry.getIntValue()).getString());
+        });
+        return sb.toString();
     }
 
     private static String rollBonusEnchantment(ServerLevel level, ItemStack resultStack, RhythmCraftConfig.ForgingConfig cfg) {

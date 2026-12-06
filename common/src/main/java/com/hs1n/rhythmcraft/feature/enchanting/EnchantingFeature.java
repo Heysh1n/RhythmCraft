@@ -9,6 +9,7 @@ import net.minecraft.advancements.triggers.CriteriaTriggers;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
 import net.minecraft.core.HolderLookup;
+import net.minecraft.core.IdMap;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
@@ -23,7 +24,9 @@ import net.minecraft.world.inventory.EnchantmentMenu;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.enchantment.Enchantment;
+import net.minecraft.world.item.enchantment.EnchantmentHelper;
 import net.minecraft.world.item.enchantment.EnchantmentInstance;
+import net.minecraft.world.item.enchantment.ItemEnchantments;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -50,14 +53,20 @@ public final class EnchantingFeature {
             if (player.experienceLevel < minReqLevel || player.experienceLevel < slotCost) return false;
         }
 
+        int clueId = buttonId < menu.enchantClue.length ? menu.enchantClue[buttonId] : -1;
+        int clueLevel = buttonId < menu.levelClue.length ? menu.levelClue[buttonId] : 0;
+
         AtomicReference<List<EnchantmentInstance>> rolledRef = new AtomicReference<>();
+        AtomicReference<EnchantmentInstance> basicClueRef = new AtomicReference<>();
         AtomicReference<ServerLevel> levelRef = new AtomicReference<>();
         AtomicReference<BlockPos> posRef = new AtomicReference<>();
         acc.rhythmcraft$access().execute((lvl, pos) -> {
             if (lvl instanceof ServerLevel sl) {
                 levelRef.set(sl);
                 posRef.set(pos.immutable());
-                rolledRef.set(acc.rhythmcraft$getEnchantmentList(sl.registryAccess(), targetItem, buttonId, minReqLevel));
+                List<EnchantmentInstance> rolled = acc.rhythmcraft$getEnchantmentList(sl.registryAccess(), targetItem, buttonId, minReqLevel);
+                rolledRef.set(rolled);
+                basicClueRef.set(resolveBasicGuaranteedEnchant(sl, rolled, clueId, clueLevel));
             }
         });
 
@@ -67,6 +76,7 @@ public final class EnchantingFeature {
         ItemStack heldItem = targetItem.copy();
         ItemStack heldLapis = player.hasInfiniteMaterials() ? ItemStack.EMPTY : lapisStack.copyWithCount(slotCost);
         List<EnchantmentInstance> snapshotEnchants = new ArrayList<>(rolled);
+        EnchantmentInstance guaranteedClue = basicClueRef.get() != null ? basicClueRef.get() : snapshotEnchants.getFirst();
         ServerLevel tableLevel = levelRef.get();
         BlockPos tablePos = posRef.get();
 
@@ -82,16 +92,50 @@ public final class EnchantingFeature {
                 new RhythmSessionHub.SessionHandler() {
                     @Override
                     public RhythmSessionHub.OutcomeDetail onComplete(ServerPlayer sp, HitRating.EvalResult eval) {
-                        boolean fullPerfect = eval.outcome().isFullPerfect();
-                        boolean perfect = eval.outcome().isPerfectOrBetter();
-                        boolean success = eval.outcome().isSuccess();
-
+                        HitRating.Outcome outcome = eval.outcome();
                         if (!sp.hasInfiniteMaterials() && sp.experienceLevel < slotCost) {
                             returnInputs(sp, tableLevel, tablePos, heldItem, heldLapis);
                             return new RhythmSessionHub.OutcomeDetail(
                                     Component.translatable("rhythmcraft.enchanting.result.refunded").getString(), false, 0, 0);
                         }
 
+                        // FULL_FAIL: consume XP & lapis, wipe all existing enchantments and apply none
+                        if (outcome.isFullFail()) {
+                            ItemStack wiped = heldItem.copy();
+                            String wipedNames = formatExistingEnchantments(wiped);
+                            EnchantmentHelper.setEnchantments(wiped, ItemEnchantments.EMPTY);
+                            sp.onEnchantmentPerformed(wiped, slotCost);
+                            tableLevel.playSound(null, tablePos, SoundEvents.ITEM_BREAK.value(), SoundSource.BLOCKS, 0.8f, 0.7f);
+                            giveOrDrop(sp, wiped);
+                            String msg = wipedNames.isEmpty()
+                                    ? Component.translatable("rhythmcraft.enchanting.result.full_fail_none",
+                                            wiped.getHoverName().getString(), slotCost).getString()
+                                    : Component.translatable("rhythmcraft.enchanting.result.full_fail_wiped",
+                                            wiped.getHoverName().getString(), wipedNames, slotCost).getString();
+                            return new RhythmSessionHub.OutcomeDetail(msg, false, 0, 0);
+                        }
+
+                        // FAIL: strictly ONLY the single basic guaranteed slot enchantment — zero bonus enchantments!
+                        if (outcome == HitRating.Outcome.FAIL) {
+                            ItemStack result = heldItem.is(Items.BOOK) ? heldItem.transmuteCopy(Items.ENCHANTED_BOOK) : heldItem.copy();
+                            List<EnchantmentInstance> basicOnly = selectBasicOnly(guaranteedClue, snapshotEnchants);
+                            for (EnchantmentInstance inst : basicOnly) {
+                                result.enchant(inst.enchantment(), inst.level());
+                            }
+                            sp.onEnchantmentPerformed(result, slotCost);
+                            sp.awardStat(Stats.ENCHANT_ITEM);
+                            CriteriaTriggers.ENCHANTED_ITEM.trigger(sp, result, slotCost);
+                            tableLevel.playSound(null, tablePos, SoundEvents.ENCHANTMENT_TABLE_USE, SoundSource.BLOCKS, 0.85f, 0.75f);
+                            giveOrDrop(sp, result);
+                            String appliedName = formatEnchantInstances(basicOnly);
+                            String msg = Component.translatable("rhythmcraft.enchanting.result.fail_basic",
+                                    result.getHoverName().getString(), appliedName, slotCost).getString();
+                            return new RhythmSessionHub.OutcomeDetail(msg, false, 0, 0);
+                        }
+
+                        // SUCCESS / PERFECT / FULL_PERFECT
+                        boolean fullPerfect = outcome.isFullPerfect();
+                        boolean perfect = outcome.isPerfectOrBetter();
                         ItemStack result = heldItem.is(Items.BOOK) ? heldItem.transmuteCopy(Items.ENCHANTED_BOOK) : heldItem.copy();
                         List<EnchantmentInstance> finalEnchants = new ArrayList<>(snapshotEnchants);
                         boolean boosted = false;
@@ -131,10 +175,10 @@ public final class EnchantingFeature {
                         }
 
                         int levelSpent = slotCost;
-                        if (success && !sp.hasInfiniteMaterials()) {
+                        if (!sp.hasInfiniteMaterials()) {
                             int refundLvls = (perfect && !boosted && !addedExtra)
                                     ? 1
-                                    : (eval.outcome() == HitRating.Outcome.SUCCESS ? Math.max(0, cfg.bonusLevelRefundOnGood) : 0);
+                                    : (outcome == HitRating.Outcome.SUCCESS ? Math.max(0, cfg.bonusLevelRefundOnGood) : 0);
                             levelSpent = Math.max(0, slotCost - refundLvls);
                         }
 
@@ -142,27 +186,34 @@ public final class EnchantingFeature {
                         sp.awardStat(Stats.ENCHANT_ITEM);
                         CriteriaTriggers.ENCHANTED_ITEM.trigger(sp, result, slotCost);
                         tableLevel.playSound(null, tablePos, SoundEvents.ENCHANTMENT_TABLE_USE, SoundSource.BLOCKS, 1.0f, tableLevel.getRandom().nextFloat() * 0.1f + 0.9f);
-
                         giveOrDrop(sp, result);
 
                         boolean refundedLapis = false;
-                        if (success && cfg.refundLapisOnSuccess && !heldLapis.isEmpty()) {
+                        if (cfg.refundLapisOnSuccess && !heldLapis.isEmpty()) {
                             int refundCount = perfect ? heldLapis.getCount() : Math.max(1, heldLapis.getCount() / 2);
                             giveOrDrop(sp, heldLapis.copyWithCount(refundCount));
                             refundedLapis = true;
                         }
 
+                        String enchSummary = formatEnchantInstances(finalEnchants);
                         String text;
                         if (addedExtra) {
                             text = Component.translatable(
                                     fullPerfect ? "rhythmcraft.enchanting.result.extra_max" : "rhythmcraft.enchanting.result.extra",
-                                    result.getHoverName().getString()).getString();
+                                    result.getHoverName().getString()).getString()
+                                    + " [" + enchSummary + ", -" + levelSpent + " lvl]";
                         } else if (boosted) {
-                            text = Component.translatable("rhythmcraft.enchanting.result.boosted", result.getHoverName().getString()).getString();
-                        } else if (success && (refundedLapis || levelSpent < slotCost)) {
-                            text = Component.translatable("rhythmcraft.enchanting.result.saved", result.getHoverName().getString()).getString();
+                            text = Component.translatable("rhythmcraft.enchanting.result.boosted",
+                                    result.getHoverName().getString()).getString()
+                                    + " [" + enchSummary + ", -" + levelSpent + " lvl]";
+                        } else if (refundedLapis || levelSpent < slotCost) {
+                            text = Component.translatable("rhythmcraft.enchanting.result.saved",
+                                    result.getHoverName().getString()).getString()
+                                    + " [" + enchSummary + ", -" + levelSpent + " lvl]";
                         } else {
-                            text = Component.translatable("rhythmcraft.enchanting.result.vanilla", result.getHoverName().getString()).getString();
+                            text = Component.translatable("rhythmcraft.enchanting.result.vanilla",
+                                    result.getHoverName().getString()).getString()
+                                    + " [" + enchSummary + ", -" + levelSpent + " lvl]";
                         }
                         return new RhythmSessionHub.OutcomeDetail(text, addedExtra || boosted || refundedLapis || levelSpent < slotCost, 0, 0);
                     }
@@ -184,6 +235,66 @@ public final class EnchantingFeature {
             menu.broadcastChanges();
         }
         return started;
+    }
+
+    /**
+     * Resolves the exact guaranteed base enchantment shown as the enchanting table clue for {@code buttonId},
+     * falling back to the first rolled entry if no clue ID is present.
+     */
+    private static EnchantmentInstance resolveBasicGuaranteedEnchant(
+            ServerLevel level,
+            List<EnchantmentInstance> rolled,
+            int clueId,
+            int clueLevel
+    ) {
+        if (clueId >= 0 && clueLevel > 0) {
+            IdMap<Holder<Enchantment>> idMap = level.registryAccess()
+                    .lookupOrThrow(Registries.ENCHANTMENT)
+                    .asHolderIdMap();
+            Holder<Enchantment> holder = idMap.byId(clueId);
+            if (holder != null) {
+                return new EnchantmentInstance(holder, clueLevel);
+            }
+        }
+        return (rolled != null && !rolled.isEmpty()) ? rolled.getFirst() : null;
+    }
+
+    /**
+     * Publicly testable selector for FAIL outcomes: guarantees strictly 1 basic enchantment
+     * with zero bonus enchantments.
+     */
+    public static List<EnchantmentInstance> selectBasicOnly(
+            EnchantmentInstance guaranteedClue,
+            List<EnchantmentInstance> fullRoll
+    ) {
+        if (guaranteedClue != null) {
+            return List.of(guaranteedClue);
+        }
+        if (fullRoll != null && !fullRoll.isEmpty()) {
+            return List.of(fullRoll.getFirst());
+        }
+        return List.of();
+    }
+
+    private static String formatEnchantInstances(List<EnchantmentInstance> list) {
+        if (list == null || list.isEmpty()) return "";
+        StringBuilder sb = new StringBuilder();
+        for (EnchantmentInstance inst : list) {
+            if (!sb.isEmpty()) sb.append(", ");
+            sb.append(Enchantment.getFullname(inst.enchantment(), inst.level()).getString());
+        }
+        return sb.toString();
+    }
+
+    private static String formatExistingEnchantments(ItemStack stack) {
+        ItemEnchantments existing = EnchantmentHelper.getEnchantmentsForCrafting(stack);
+        if (existing.isEmpty()) return "";
+        StringBuilder sb = new StringBuilder();
+        existing.entrySet().forEach(entry -> {
+            if (!sb.isEmpty()) sb.append(", ");
+            sb.append(Enchantment.getFullname(entry.getKey(), entry.getIntValue()).getString());
+        });
+        return sb.toString();
     }
 
     private static Holder<Enchantment> pickCompatibleBonus(

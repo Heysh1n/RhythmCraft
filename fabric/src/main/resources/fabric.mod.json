@@ -4,6 +4,7 @@
   "version": "${version}",
   "name": "RhythmCraft",
   "description": "Modular rhythm minigames for Minecraft mechanics.",
+  "icon": "assets/rhythmcraft/icon.png",
   "authors": [
     "hs1n"
   ],

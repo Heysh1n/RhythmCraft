@@ -42,7 +42,7 @@ public final class PianoScreen extends RhythmScreenBase {
     private boolean tempoShiftCued;
     private long tempoBannerUntilMs;
 
-    private int combo, maxCombo, perfects, goods, misses;
+    private int combo, maxCombo, perfects, goods, misses, perfectStreak;
     private String judgeKey = "";
     private int judgeColor = 0xFFFFFFFF;
     private long judgeUntilMs;
@@ -100,6 +100,7 @@ public final class PianoScreen extends RhythmScreenBase {
                 noteResolved[i] = true;
                 misses++;
                 combo = 0;
+                perfectStreak = 0;
                 showJudge(HitRating.MISS);
                 RhythmSoundPlayer.playMiss();
             } else if (note.timeMs() > elapsedMs + goodWin) {
@@ -143,16 +144,27 @@ public final class PianoScreen extends RhythmScreenBase {
             boolean isPerfect = bestDelta <= perfectWin;
             if (isPerfect) {
                 perfects++;
+                perfectStreak++;
                 showJudge(HitRating.PERFECT);
+                if (perfectStreak >= RhythmSoundPlayer.PERFECT_CHORD_MIN_STREAK) {
+                    int boardW = laneCount * LANE_W + 12;
+                    int boardX = (this.width - boardW) / 2;
+                    int boardY = Math.max(16, (this.height - BOARD_H) / 2);
+                    int laneCx = boardX + 6 + lane * LANE_W + LANE_W / 2;
+                    int hitLineY = boardY + BOARD_H - HIT_LINE_OFFSET;
+                    spawnPerfectMultiNoteBurst(laneCx, hitLineY, perfectStreak);
+                }
             } else {
                 goods++;
+                perfectStreak = 0;
                 showJudge(HitRating.GOOD);
             }
             if (++combo > maxCombo) maxCombo = combo;
-            RhythmSoundPlayer.playNoteHit(startPayload.timbreName(), notes.get(bestIdx).pitchStep(), isPerfect);
+            RhythmSoundPlayer.playNoteHit(startPayload.timbreName(), notes.get(bestIdx).pitchStep(), isPerfect, perfectStreak);
         } else {
             misses++;
             combo = 0;
+            perfectStreak = 0;
             showJudge(HitRating.MISS);
             RhythmSoundPlayer.playMiss();
         }
@@ -238,6 +250,21 @@ public final class PianoScreen extends RhythmScreenBase {
             HudDrawHelper.drawPanel(g, sideX, sideY, sideW, sideH, 0xCC0D0E13, 0xFF3E4454);
         }
 
+        // Left free area for popups (MISS / GOOD / PERFECT / CHORD xN) so falling notes are never obscured
+        boolean hasLeftZone = boardX >= 92;
+        int leftZoneW = hasLeftZone ? Math.min(92, boardX - 10) : 0;
+        int leftZoneX = hasLeftZone ? (boardX - 8 - leftZoneW) : 4;
+        int leftZoneCenterX = hasLeftZone ? (leftZoneX + leftZoneW / 2) : Math.max(46, boardX / 2);
+        int leftJudgeY = hasLeftZone ? (hitLineY - 2) : Math.min(this.height - 14, boardY + BOARD_H + 6);
+        int leftChordY = hasLeftZone ? (hitLineY + 14) : Math.min(this.height - 20, boardY + BOARD_H + 18);
+        int leftBannerY = hasLeftZone ? (hitLineY - 24) : Math.min(this.height - 26, boardY + BOARD_H + 6);
+
+        if (hasLeftZone && !inCountdown
+                && (nowWall < judgeUntilMs || nowWall < tempoBannerUntilMs || nowWall < goBannerUntilMs
+                || perfectStreak >= RhythmSoundPlayer.PERFECT_CHORD_MIN_STREAK)) {
+            HudDrawHelper.drawPanel(g, leftZoneX, hitLineY - 32, leftZoneW, 66, 0xAA0D0E13, 0xFF3E4454);
+        }
+
         g.nextStratum();
 
         g.centeredText(this.font, Component.translatable(subtitleKey).withStyle(ChatFormatting.BOLD),
@@ -249,7 +276,7 @@ public final class PianoScreen extends RhythmScreenBase {
                     boardX + boardW / 2, boxY + 55, 0xFFCFD6E6);
         } else if (nowWall < goBannerUntilMs) {
             g.centeredText(this.font, Component.translatable("rhythmcraft.countdown.go").withStyle(ChatFormatting.GREEN, ChatFormatting.BOLD),
-                    boardX + boardW / 2, playTopY + (hitLineY - playTopY) / 2 - 4, 0xFF4ADE4A);
+                    leftZoneCenterX, leftBannerY, 0xFF4ADE4A);
         }
 
         for (int lane = 0; lane < laneCount; lane++) {
@@ -261,11 +288,11 @@ public final class PianoScreen extends RhythmScreenBase {
 
         if (!inCountdown && nowWall < judgeUntilMs && !judgeKey.isEmpty()) {
             g.centeredText(this.font, Component.translatable(judgeKey).withStyle(ChatFormatting.BOLD),
-                    boardX + boardW / 2, hitLineY - 26, judgeColor);
+                    leftZoneCenterX, leftJudgeY, judgeColor);
         }
         if (!inCountdown && nowWall < tempoBannerUntilMs) {
             g.centeredText(this.font, Component.translatable("rhythmcraft.tempo_shift").withStyle(ChatFormatting.GOLD, ChatFormatting.BOLD),
-                    boardX + boardW / 2, playTopY + 14, 0xFFFFD700);
+                    leftZoneCenterX, leftBannerY, 0xFFFFD700);
         }
         if (phase == Phase.AWAITING_RESULT) {
             g.centeredText(this.font, Component.translatable("rhythmcraft.awaiting_result").withStyle(ChatFormatting.AQUA),
@@ -283,6 +310,16 @@ public final class PianoScreen extends RhythmScreenBase {
                 g.text(this.font, Component.translatable("rhythmcraft.hud.xp_gain", estGain), sideX + 7, sideY + 56, 0xFF80FF80, true);
                 g.text(this.font, Component.translatable("rhythmcraft.hud.xp_loss", estLoss), sideX + 7, sideY + 70, estLoss > 0 ? 0xFFFF6666 : 0xFF999999, true);
             }
+        }
+
+        renderPerfectMultiNoteParticles(g);
+        if (!inCountdown && perfectStreak >= RhythmSoundPlayer.PERFECT_CHORD_MIN_STREAK) {
+            renderPerfectChordBadge(g, leftZoneCenterX, leftChordY, perfectStreak);
+        }
+        if (drawSide) {
+            renderFishingCatchPreview(g, sideX, sideY + sideH + 6);
+        } else {
+            renderFishingCatchPreviewCentered(g, this.width / 2, 4);
         }
     }
 

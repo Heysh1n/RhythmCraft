@@ -11,6 +11,7 @@ import java.util.List;
 
 public final class DuelController {
     enum Feedback { NONE, PERFECT, GOOD, MISS, FEINT_BAITED }
+    public record PerfectParryBurst(int dir, int perfectStreak) {}
 
     static final int PERFECT_FLASH_MS = 230;
     static final int PERFECT_SPARK_MS = 340;
@@ -47,6 +48,7 @@ public final class DuelController {
     private final boolean[] partOfStreak;
 
     private final List<HitRating.NoteInput> inputs = new ArrayList<>();
+    private final List<PerfectParryBurst> pendingPerfectBursts = new ArrayList<>();
     final boolean[] resolved;
     private final boolean[] baited;
     private final boolean[] feintCuePlayed;
@@ -65,7 +67,7 @@ public final class DuelController {
     private boolean tempoShiftCued;
     int tempoBannerUntilMs = -1;
 
-    int combo, maxCombo, perfects, goods, misses, extraMisses;
+    int combo, maxCombo, perfects, goods, misses, extraMisses, perfectStreak;
     int lastLungeDir = -1;
     int lastLungeUntilMs = -1;
     String judgeKey = "";
@@ -169,6 +171,17 @@ public final class DuelController {
         return misses + extraMisses;
     }
 
+    public int perfectStreak() {
+        return perfectStreak;
+    }
+
+    public List<PerfectParryBurst> drainPerfectBursts() {
+        if (pendingPerfectBursts.isEmpty()) return List.of();
+        List<PerfectParryBurst> out = new ArrayList<>(pendingPerfectBursts);
+        pendingPerfectBursts.clear();
+        return out;
+    }
+
     public boolean update() {
         int totalMs = totalElapsedMs();
         int elapsedMs = totalMs - countdownMs;
@@ -217,6 +230,7 @@ public final class DuelController {
                 if (!ev.feint()) {
                     misses++;
                     combo = 0;
+                    perfectStreak = 0;
                     triggerFeedback(ev.direction(), Feedback.MISS, MISS_FLASH_MS, visualMs, i);
                     showJudge(HitRating.MISS.translationKey(), HitRating.MISS.color(), totalMs);
                     RhythmSoundPlayer.playMiss();
@@ -261,6 +275,7 @@ public final class DuelController {
                 baited[bestIdx] = true;
                 extraMisses++;
                 combo = 0;
+                perfectStreak = 0;
                 triggerFeedback(dir, Feedback.FEINT_BAITED, BAITED_FLASH_MS, visualMs, bestIdx);
                 showJudge("rhythmcraft.judge.feint_baited", 0xFFFF2A6D, totalMs);
                 RhythmSoundPlayer.playDuelFeintBaited();
@@ -268,23 +283,29 @@ public final class DuelController {
                 boolean isPerfect = bestDelta <= perfectWin;
                 if (isPerfect) {
                     perfects++;
+                    perfectStreak++;
+                    if (perfectStreak >= RhythmSoundPlayer.PERFECT_CHORD_MIN_STREAK) {
+                        pendingPerfectBursts.add(new PerfectParryBurst(dir, perfectStreak));
+                    }
                     triggerFeedback(dir, Feedback.PERFECT, PERFECT_FLASH_MS, visualMs, bestIdx);
                     sparkStartMs[dir] = visualMs;
                     sparkSeed[dir] = (bestIdx + 1) * 7919 + dir * 131 + elapsedMs;
                     showJudge(HitRating.PERFECT.translationKey(), HitRating.PERFECT.color(), totalMs);
                 } else {
                     goods++;
+                    perfectStreak = 0;
                     triggerFeedback(dir, Feedback.GOOD, GOOD_FLASH_MS, visualMs, bestIdx);
                     showJudge(HitRating.GOOD.translationKey(), HitRating.GOOD.color(), totalMs);
                 }
                 if (++combo > maxCombo) maxCombo = combo;
                 lastLungeDir = dir;
                 lastLungeUntilMs = totalMs + 160;
-                RhythmSoundPlayer.playDuelParry(payload.timbreName(), matched.pitchStep(), isPerfect);
+                RhythmSoundPlayer.playDuelParry(payload.timbreName(), matched.pitchStep(), isPerfect, perfectStreak);
             }
         } else {
             extraMisses++;
             combo = 0;
+            perfectStreak = 0;
             triggerFeedback(dir, Feedback.MISS, MISS_FLASH_MS, visualMs, -1);
             showJudge(HitRating.MISS.translationKey(), HitRating.MISS.color(), totalMs);
             RhythmSoundPlayer.playMiss();

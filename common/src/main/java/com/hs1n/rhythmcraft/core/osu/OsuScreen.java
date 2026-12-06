@@ -5,6 +5,7 @@ import com.hs1n.rhythmcraft.config.RhythmCraftConfig;
 import com.hs1n.rhythmcraft.core.RhythmKeyBindings;
 import com.hs1n.rhythmcraft.core.RhythmPattern;
 import com.hs1n.rhythmcraft.core.RhythmScreenBase;
+import com.hs1n.rhythmcraft.core.RhythmSoundPlayer;
 import com.hs1n.rhythmcraft.network.RhythmPayloads;
 import com.mojang.blaze3d.platform.InputConstants;
 import net.minecraft.ChatFormatting;
@@ -104,6 +105,9 @@ public final class OsuScreen extends RhythmScreenBase {
 
     @Override
     protected void stepPlayback() {
+        for (OsuController.PerfectBurstEvent ev : controller.drainPerfectBursts()) {
+            spawnPerfectMultiNoteBurst(ev.x(), ev.y(), ev.perfectStreak());
+        }
         if (controller.update(this.width, this.height)) {
             finishSession(controller.totalElapsedMs() - countdownMs, controller.recordedInputs());
         }
@@ -225,6 +229,22 @@ public final class OsuScreen extends RhythmScreenBase {
         if (phase == Phase.AWAITING_RESULT) {
             g.centeredText(this.font, Component.translatable("rhythmcraft.awaiting_result").withStyle(ChatFormatting.AQUA),
                     centerX, centerY - 4, 0xFF55E2E9);
+        }
+
+        for (OsuController.PerfectBurstEvent ev : controller.drainPerfectBursts()) {
+            spawnPerfectMultiNoteBurst(ev.x(), ev.y(), ev.perfectStreak());
+        }
+        renderPerfectMultiNoteParticles(g);
+        if (!inCountdown && controller.perfectStreak() >= RhythmSoundPlayer.PERFECT_CHORD_MIN_STREAK) {
+            renderPerfectChordBadge(g, centerX, this.height - 32, controller.perfectStreak());
+        }
+        int previewW = fishingCatchPreviewWidth();
+        if (previewW > 0) {
+            if (hudX > previewW + 12) {
+                renderFishingCatchPreview(g, 8, 8);
+            } else {
+                renderFishingCatchPreviewCentered(g, centerX, hudY + 38);
+            }
         }
     }
 

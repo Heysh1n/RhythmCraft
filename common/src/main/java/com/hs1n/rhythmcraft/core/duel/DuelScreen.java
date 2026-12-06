@@ -7,6 +7,7 @@ import com.hs1n.rhythmcraft.core.RhythmFeatureType;
 import com.hs1n.rhythmcraft.core.RhythmKeyBindings;
 import com.hs1n.rhythmcraft.core.RhythmPattern;
 import com.hs1n.rhythmcraft.core.RhythmScreenBase;
+import com.hs1n.rhythmcraft.core.RhythmSoundPlayer;
 import com.hs1n.rhythmcraft.network.RhythmPayloads;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -253,6 +254,19 @@ public final class DuelScreen extends RhythmScreenBase {
             g.centeredText(this.font, Component.translatable("rhythmcraft.awaiting_result").withStyle(ChatFormatting.AQUA),
                     centerX, centerY - 4, theme.primary);
         }
+
+        for (DuelController.PerfectParryBurst ev : controller.drainPerfectBursts()) {
+            int[] pos = badgePos(ev.dir(), bandW, bandH);
+            spawnPerfectMultiNoteBurst(pos[0], pos[1], ev.perfectStreak());
+        }
+        renderPerfectMultiNoteParticles(g);
+        if (!inCountdown && controller.perfectStreak() >= RhythmSoundPlayer.PERFECT_CHORD_MIN_STREAK) {
+            int badgeY = (!inCountdown && totalMs < controller.tempoBannerUntilMs)
+                    ? (showHud ? hudY + 52 : bandH + 22)
+                    : (showHud ? hudY + 38 : bandH + 8);
+            renderPerfectChordBadge(g, centerX, badgeY, controller.perfectStreak());
+        }
+        renderFishingCatchPreviewCentered(g, centerX, this.height - bandH - 38);
     }
 
     private void renderFeatureCenter(GuiGraphicsExtractor g, int cx, int cy, int totalMs, boolean inCountdown) {

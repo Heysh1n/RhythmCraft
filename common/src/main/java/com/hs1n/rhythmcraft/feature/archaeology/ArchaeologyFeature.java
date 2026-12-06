@@ -15,12 +15,22 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
+import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.item.FallingBlockEntity;
+import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.enchantment.ItemEnchantments;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.BrushableBlock;
 import net.minecraft.world.level.block.entity.BrushableBlockEntity;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.storage.loot.LootParams;
 import net.minecraft.world.level.storage.loot.LootTable;
 import net.minecraft.world.level.storage.loot.parameters.LootContextParamSets;
@@ -28,13 +38,13 @@ import net.minecraft.world.level.storage.loot.parameters.LootContextParams;
 import net.minecraft.world.phys.Vec3;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
-import java.util.Map;
-import java.util.UUID;
-import java.util.concurrent.ConcurrentHashMap;
+import java.util.Random;
 
 public final class ArchaeologyFeature {
-    private static final Map<UUID, Long> BYPASSED_BLOCK = new ConcurrentHashMap<>();
+    public static final int FULL_FAIL_BLINDNESS_TICKS = 120; // 6 seconds (within 5-7s requirement)
+    public static final int FULL_FAIL_FALLING_BLOCKS = 3;
 
     private ArchaeologyFeature() {}
 
@@ -47,16 +57,13 @@ public final class ArchaeologyFeature {
         if (RhythmSessionHub.hasAnySession(player.getUUID())) return true;
 
         BlockPos targetPos = blockEntity.getBlockPos().immutable();
-        long posKey = targetPos.asLong();
-        Long bypassed = BYPASSED_BLOCK.get(player.getUUID());
-        if (bypassed != null && bypassed == posKey) return false;
-
         BrushableBlockEntityAccessor acc = (BrushableBlockEntityAccessor) blockEntity;
         if (acc.rhythmcraft$brushCount() > 0) return false;
         if (acc.rhythmcraft$lootTable() == null && acc.rhythmcraft$item().isEmpty()) return false;
 
         ResourceKey<LootTable> savedTable = acc.rhythmcraft$lootTable();
         EquipmentSlot brushSlot = player.getOffhandItem() == brushStack ? EquipmentSlot.OFFHAND : EquipmentSlot.MAINHAND;
+        BlockState initialBlockState = level.getBlockState(targetPos);
 
         return RhythmSessionHub.start(
                 player, RhythmFeatureType.ARCHAEOLOGY, cfg,
@@ -72,11 +79,6 @@ public final class ArchaeologyFeature {
 
                     @Override
                     public RhythmSessionHub.OutcomeDetail onComplete(ServerPlayer sp, HitRating.EvalResult eval) {
-                        if (!eval.outcome().isSuccess()) {
-                            BYPASSED_BLOCK.put(sp.getUUID(), posKey);
-                            return new RhythmSessionHub.OutcomeDetail(
-                                    Component.translatable("rhythmcraft.archaeology.result.vanilla").getString(), false, 0, 0);
-                        }
                         if (!(level.getBlockEntity(targetPos) instanceof BrushableBlockEntity be)) {
                             return new RhythmSessionHub.OutcomeDetail("", false, 0, 0);
                         }
@@ -85,8 +87,34 @@ public final class ArchaeologyFeature {
                         ItemStack currentBrush = sp.getItemBySlot(brushSlot);
                         if (currentBrush.isEmpty()) currentBrush = brushStack;
 
-                        boolean fullPerfect = eval.outcome().isFullPerfect();
-                        boolean perfect = eval.outcome().isPerfectOrBetter();
+                        HitRating.Outcome outcome = eval.outcome();
+
+                        // FAIL / FULL_FAIL: block crumbles cleanly with NO loot
+                        if (outcome.isFailure()) {
+                            Block turnsInto = resolveTurnsIntoBlock(initialBlockState);
+                            beAcc.rhythmcraft$setLootTable(null);
+                            beAcc.rhythmcraft$setItem(ItemStack.EMPTY);
+                            level.setBlock(targetPos, turnsInto.defaultBlockState(), 3);
+                            if (!currentBrush.isEmpty()) {
+                                currentBrush.hurtAndBreak(1, sp, brushSlot);
+                            }
+
+                            if (outcome.isFullFail()) {
+                                applyFullFailDebuffs(sp, level, turnsInto);
+                                return new RhythmSessionHub.OutcomeDetail(
+                                        Component.translatable("rhythmcraft.archaeology.result.full_fail").getString(),
+                                        false, 0, 0);
+                            }
+
+                            level.playSound(null, targetPos, SoundEvents.SAND_BREAK, SoundSource.BLOCKS, 0.8f, 0.75f);
+                            return new RhythmSessionHub.OutcomeDetail(
+                                    Component.translatable("rhythmcraft.archaeology.result.fail").getString(),
+                                    false, 0, 0);
+                        }
+
+                        // SUCCESS / PERFECT / FULL_PERFECT
+                        boolean fullPerfect = outcome.isFullPerfect();
+                        boolean perfect = outcome.isPerfectOrBetter();
 
                         beAcc.rhythmcraft$setHitDirection(direction);
                         boolean upgradedRare = false;
@@ -108,7 +136,6 @@ public final class ArchaeologyFeature {
                         if (!currentBrush.isEmpty()) {
                             currentBrush.hurtAndBreak(1, sp, brushSlot);
                         }
-                        BYPASSED_BLOCK.remove(sp.getUUID(), posKey);
 
                         List<ItemStack> extras = new ArrayList<>(2);
                         if (perfect) {
@@ -156,6 +183,64 @@ public final class ArchaeologyFeature {
                     }
                 }
         );
+    }
+
+    private static Block resolveTurnsIntoBlock(BlockState state) {
+        if (state != null && state.getBlock() instanceof BrushableBlock brushable) {
+            return brushable.getTurnsInto();
+        }
+        return Blocks.SAND;
+    }
+
+    /**
+     * FULL_FAIL archaeology debuffs ("dirty hands and sand in the eyes"):
+     * 1) Spawns 3 falling sand/gravel blocks above the player's head,
+     * 2) Applies BLINDNESS for 6 seconds,
+     * 3) Shuffles the player's 36 main/hotbar inventory slots without deleting any item.
+     */
+    private static void applyFullFailDebuffs(ServerPlayer player, ServerLevel level, Block fallbackMaterial) {
+        Block fallingBlock = (fallbackMaterial == Blocks.GRAVEL) ? Blocks.GRAVEL : Blocks.SAND;
+        BlockState fallingState = fallingBlock.defaultBlockState();
+        BlockPos base = player.blockPosition();
+        for (int i = 0; i < FULL_FAIL_FALLING_BLOCKS; i++) {
+            BlockPos spawnPos = base.above(2 + i);
+            if (level.getBlockState(spawnPos).canBeReplaced()) {
+                FallingBlockEntity.fall(level, spawnPos, fallingState);
+            }
+        }
+        player.addEffect(new MobEffectInstance(MobEffects.BLINDNESS, FULL_FAIL_BLINDNESS_TICKS, 0, false, true, true));
+        shuffleMainInventorySlots(player.getInventory(), new Random(level.getRandom().nextLong()));
+        player.inventoryMenu.broadcastChanges();
+        level.playSound(null, base, SoundEvents.GRAVEL_BREAK, SoundSource.PLAYERS, 1.0f, 0.65f);
+    }
+
+    /**
+     * Lossless Fisher-Yates shuffle of main+hotbar slots (0..35) so no item is ever deleted or duplicated.
+     */
+    public static void shuffleMainInventorySlots(Inventory inventory, Random rng) {
+        if (inventory == null) return;
+        int count = Math.min(36, inventory.getContainerSize());
+        List<ItemStack> stacks = new ArrayList<>(count);
+        for (int i = 0; i < count; i++) {
+            stacks.add(inventory.getItem(i).copy());
+        }
+        Collections.shuffle(stacks, rng != null ? rng : new Random());
+        for (int i = 0; i < count; i++) {
+            inventory.setItem(i, stacks.get(i));
+        }
+        inventory.setChanged();
+    }
+
+    /**
+     * Lossless shuffle helper for unit/self-tests on arbitrary item lists.
+     */
+    public static List<ItemStack> shuffleStacksLossless(List<ItemStack> original, Random rng) {
+        List<ItemStack> copy = new ArrayList<>(original.size());
+        for (ItemStack s : original) {
+            copy.add(s == null ? ItemStack.EMPTY : s.copy());
+        }
+        Collections.shuffle(copy, rng != null ? rng : new Random());
+        return copy;
     }
 
     private static ItemStack rollValuableTrophy(ServerLevel level, RhythmCraftConfig.ArchaeologyConfig cfg) {

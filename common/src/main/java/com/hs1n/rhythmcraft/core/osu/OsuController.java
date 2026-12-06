@@ -14,6 +14,7 @@ public final class OsuController {
 
     public record HitPopup(int x, int y, String judgeKey, int color, int createdMs) {}
     public record RingBurst(int x, int y, int color, int createdMs) {}
+    public record PerfectBurstEvent(int x, int y, int perfectStreak) {}
 
     private final RhythmPayloads.StartSessionPayload payload;
     private final RhythmPattern.OsuChart chart;
@@ -26,6 +27,7 @@ public final class OsuController {
     private final boolean[] resolved;
     private final List<HitPopup> popups = new ArrayList<>();
     private final List<RingBurst> bursts = new ArrayList<>();
+    private final List<PerfectBurstEvent> pendingPerfectBursts = new ArrayList<>();
 
     private int lastCountdownSec = -1;
     private boolean goCued;
@@ -35,7 +37,7 @@ public final class OsuController {
     private int tempoBannerUntilMs = -1;
     private int lastTriggerMs = Integer.MIN_VALUE / 2;
 
-    int combo, maxCombo, perfects, goods, misses, strayMisses;
+    int combo, maxCombo, perfects, goods, misses, strayMisses, perfectStreak;
     boolean finished;
 
     public OsuController(RhythmPayloads.StartSessionPayload payload, RhythmPattern.OsuChart chart,
@@ -63,6 +65,14 @@ public final class OsuController {
     public int goBannerUntilMs() { return goBannerUntilMs; }
     public int tempoBannerUntilMs() { return tempoBannerUntilMs; }
     public int totalMisses() { return misses + strayMisses; }
+    public int perfectStreak() { return perfectStreak; }
+
+    public List<PerfectBurstEvent> drainPerfectBursts() {
+        if (pendingPerfectBursts.isEmpty()) return List.of();
+        List<PerfectBurstEvent> out = new ArrayList<>(pendingPerfectBursts);
+        pendingPerfectBursts.clear();
+        return out;
+    }
 
     public double liveAccuracyPct() {
         int count = perfects + goods + misses;
@@ -123,6 +133,7 @@ public final class OsuController {
                 resolved[i] = true;
                 misses++;
                 combo = 0;
+                perfectStreak = 0;
                 popups.add(new HitPopup(toScreenX(c.normX(), screenW, circleRadius), toScreenY(c.normY(), screenH, circleRadius),
                         HitRating.MISS.translationKey(), HitRating.MISS.color(), totalMs));
                 RhythmSoundPlayer.playMiss();
@@ -178,14 +189,24 @@ public final class OsuController {
             resolved[target.index()] = true;
             boolean isPerfect = delta <= perfectWin;
             HitRating rating = isPerfect ? HitRating.PERFECT : HitRating.GOOD;
-            if (isPerfect) perfects++; else goods++;
+            if (isPerfect) {
+                perfects++;
+                perfectStreak++;
+                if (perfectStreak >= RhythmSoundPlayer.PERFECT_CHORD_MIN_STREAK) {
+                    pendingPerfectBursts.add(new PerfectBurstEvent(tx, ty, perfectStreak));
+                }
+            } else {
+                goods++;
+                perfectStreak = 0;
+            }
             if (++combo > maxCombo) maxCombo = combo;
             popups.add(new HitPopup(tx, ty, rating.translationKey(), rating.color(), totalMs));
             bursts.add(new RingBurst(tx, ty, rating.color(), totalMs));
-            RhythmSoundPlayer.playNoteHit(payload.timbreName(), target.pitchStep(), isPerfect);
+            RhythmSoundPlayer.playNoteHit(payload.timbreName(), target.pitchStep(), isPerfect, perfectStreak);
         } else {
             strayMisses++;
             combo = 0;
+            perfectStreak = 0;
             popups.add(new HitPopup(tx, ty, HitRating.MISS.translationKey(), HitRating.MISS.color(), totalMs));
             RhythmSoundPlayer.playMiss();
         }

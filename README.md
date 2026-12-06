@@ -1,168 +1,137 @@
-<div align="center">
-
 # RhythmCraft
 
-[![Minecraft](https://img.shields.io/badge/Minecraft-1.21.1%20%E2%80%93%2026.3-62B47A?style=flat-square&logo=minecraft&logoColor=white)](https://www.minecraft.net/)
-[![Loaders](https://img.shields.io/badge/Loaders-Fabric%20%7C%20NeoForge-5B7FFF?style=flat-square)](https://architectury.dev/)
-[![Version](https://img.shields.io/badge/Version-1.0.0-F59E0B?style=flat-square)]()
-[![Side](https://img.shields.io/badge/Side-Client%20%26%20Server-8B5CF6?style=flat-square)]()
-[![License](https://img.shields.io/badge/License-MIT-10B981?style=flat-square)](https://opensource.org/licenses/MIT)
+Server-authoritative rhythm minigames integrated into vanilla Minecraft mechanics (`rhythmcraft`).
 
-*Modular, server-authoritative rhythm minigames woven into everyday Minecraft mechanics.*
-
-</div>
+- **Minecraft**: `26.2` – `26.3` (Java `25`)
+- **Loaders**: Fabric, NeoForge (Architectury)
+- **Environment**: Client & Server
+- **Localization**: `en_us`, `ru_ru`, `tr_tr`
+- **License**: MIT
 
 ---
 
-## Overview
+<p><img src="https://raw.githubusercontent.com/Heysh1n/heynight-mods/main/docs/banners/about.png" alt="About" width="260"></p>
 
-- **7 integrated gameplay modules** — Fishing, Anvil Forging, Enchanting, Brewing, Archaeology, Furnace Smelting, and Villager Trading — each independently toggleable and configurable.
-- **5 distinct rhythm minigame modes** (`Piano`, `osu! Circles`, `Duel Dance`, `Rhythm Catch`, `Pulse Ring`) plus a `Random` selector.
-- **Server-authoritative chart generation & scoring** (`RhythmSessionHub`, `RhythmPattern`) using seeded deterministic charts, server-side timing validation, anti-cheat elapsed-time checks, and graceful fallback when a client lacks the mod channel.
-- **3 difficulty presets** (`Easy`, `Normal`, `Hard`) scaling BPM, note density, hit windows, tempo shifts, and trap pauses.
-- **Reward progression** across 4 outcomes (`FAIL`, `SUCCESS`, `PERFECT`, `FULL_PERFECT`), including bonus loot rolls, XP discounts, overcap enchantments (with Roman numerals VI–X), instant brewing, upgraded potions, and trade rebates.
-- **In-game configuration UI** via optional **YetAnotherConfigLib (YACL)** (hotkey `O`, ModMenu on Fabric, or NeoForge Mods screen) and localization in **English** (`en_us`), **Russian** (`ru_ru`), and **Turkish** (`tr_tr`).
+RhythmCraft intercepts seven vanilla gameplay actions and evaluates deterministic seeded rhythm charts on the server (`RhythmSessionHub`, `RhythmPattern`). All modes share a unified 5-tier grading scale (`SessionGrade`: `FULL_FAIL`, `FAIL`, `SUCCESS`, `PERFECT`, `FULL_PERFECT`) and emit a post-session HUD card plus a structured chat mini-report summarizing grade, accuracy, `P/G/M` counts, and concrete gameplay outcome.
 
 ---
 
-## Features & Rhythm Modes
+<p><img src="https://raw.githubusercontent.com/Heysh1n/heynight-mods/main/docs/banners/features.png" alt="Features" width="260"></p>
 
-### Integrated Minecraft Mechanics
+### Grading Scale (`SessionGrade`)
 
-| Mechanic | Feature Class | Default Mode | Trigger | Rewards on Success / Perfect / Full Perfect |
-| :--- | :--- | :--- | :--- | :--- |
-| **Fishing** | `FishingSessionManager`, `FishingLoot` | `PIANO` | Reeling in a biting bobber (or optional auto-start on bite) | 4 loot tiers (`Junk`, `Common Fish`, `Treasure`, `Rare`), biome-aware note-block timbres (`ocean`, `river`, `swamp`, `warm_water`, `cave`), combo XP multiplier, Perfect bonus treasure roll, server-side sounds & particles |
-| **Forging (Anvil)** | `ForgingFeature` | `PIANO` | Clicking the Anvil result slot | XP cost discounts (25% / 30% / 60%), anvil preservation on Success, optional removal of the 39-level "Too Expensive!" cap, extra durability restore, bonus `Unbreaking I–III` / `Mending` chance |
-| **Enchanting** | `EnchantingFeature` | `OSU` | Clicking an Enchanting Table option | Lapis refund (50% Success / 100% Perfect), level refund on Success, +1 enchantment level boost or compatible bonus enchantment, optional overcap enchantments up to level X |
-| **Brewing** | `BrewingFeature` | `DUEL` | Right-clicking an active Brewing Stand (empty hand or sneaking) | Instant brew completion on Success, upgraded potion duration/amplifier on Perfect/Full Perfect, bonus potion duplication |
-| **Archaeology** | `ArchaeologyFeature` | `OSU` | Brushing a suspicious block (`BrushableBlockEntity`) | Instant clean excavation, extra rare loot rolls, bonus archaeological drop + configurable `valuableTrophyPool` treasures |
-| **Smelting (Furnace)** | `SmeltingFeature` | `PULSE` | Taking smelted items from a Furnace result slot | Bonus smelted items (+1 / +2) and bonus experience orbs (+10 / +25 XP) on Perfect / Full Perfect |
-| **Trading (Villager)** | `TradingFeature` | `CATCH` | Taking the output from a Villager trade slot | Primary payment rebate (25% / 50%), bonus emeralds (+1 / +2), and bonus XP (+8 / +20) on Perfect / Full Perfect |
+| Grade | Condition |
+| :--- | :--- |
+| `FULL_FAIL` | `totalMisses > totalHits * 3.0` (e.g., 76+ misses on 25 hits, or 0 hits with misses). |
+| `FAIL` | Below `successAccuracyThreshold` without exceeding the `FULL_FAIL` miss ratio. |
+| `SUCCESS` | `accuracy >= successAccuracyThreshold`. |
+| `PERFECT` | `accuracy >= perfectAccuracyThreshold`. |
+| `FULL_PERFECT` | `accuracy >= 95%` with up to 1 missed note (`<20` notes) or 2 missed notes (`>=20` notes), or 0 misses at `>=92%`. |
 
-### Playable Rhythm Modes
+### Mechanics
 
-| Mode ID | Screen / Controller | Controls | Gameplay Description |
+| Mechanic | Trigger | Default Mode | Outcome Summary |
 | :--- | :--- | :--- | :--- |
-| `piano` | `PianoScreen` | `D`, `F`, `J`, `K` (2–6 configurable lanes) | Vertical falling-note highway with beat markers, tempo shifts, and trap pauses |
-| `osu` | `OsuScreen`, `OsuController` | Mouse hover + `LMB`/`RMB` or `Z` / `X` | Flow-linked approach circles with combo groups and hit bursts |
-| `duel` | `DuelScreen`, `DuelController` | `←`, `↑`, `↓`, `→` (customizable) | 4-direction directional parry arena with feint attacks (`X = Feint`, hold!) and streak counters |
-| `catch` | `CatchScreen` | `A`/`D`, `←`/`→`, or Mouse (`+ Shift` dash) | Catch falling rhythm drops across a horizontal lane with dash bursts |
-| `pulse` | `PulseScreen` | `Space` or `LMB` | Single-button timing ring synced to collapsing beat shockwaves |
-| `random` | `RhythmMode.resolvePlayable` | Mode-dependent | Randomly selects one of the 5 playable modes per session |
+| **Fishing** | Reeling in a biting bobber | `PIANO` | Pre-resolves catch category (`FISH` salmon/trout, `TREASURE`, `JUNK`) with HUD preview icon; biome-aware timbres; `FULL_FAIL`/`FAIL` loses catch; `PERFECT`/`FULL_PERFECT` adds bonus treasure roll and XP multiplier. |
+| **Forging (Anvil)** | Clicking the Anvil result slot | `PIANO` | Displays `AnvilGuard` enchantment-loss warning banner and result tooltip before launch; `FAIL` spends XP without merging; `FULL_FAIL` spends XP, aborts merge, and clears enchantments on the target item; `SUCCESS`+ discounts XP (25%/30%/60%), preserves anvil, restores durability, and rolls `Unbreaking`/`Mending`. |
+| **Enchanting** | Selecting an Enchanting Table slot | `OSU` | `FULL_FAIL` consumes XP/lapis and clears enchantments; `FAIL` applies strictly the single guaranteed slot clue enchantment (zero bonus enchants); `SUCCESS` applies standard vanilla roll; `PERFECT`/`FULL_PERFECT` refunds lapis/levels and adds +1 level or compatible bonus/overcap enchants (up to X). |
+| **Brewing** | Right-clicking an active Brewing Stand | `DUEL` | `SUCCESS` completes brew immediately; `PERFECT`/`FULL_PERFECT` upgrades potion duration/amplifier and duplicates output. |
+| **Archaeology** | Brushing a suspicious block | `OSU` | `FAIL` crumbles block with no loot; `FULL_FAIL` drops 3 falling sand/gravel blocks above the player, applies 6s `Blindness`, and performs a lossless shuffle of inventory slots `0..35`; `SUCCESS`+ grants clean excavation, bonus rolls, and trophy pool items. |
+| **Smelting** | Taking Furnace result output | `PULSE` | `PERFECT`/`FULL_PERFECT` awards bonus smelted items (+1/+2) and bonus XP orbs (+10/+25). |
+| **Trading & Zombie Cure** | Taking a Villager trade OR curing a `ZombieVillager` | `CATCH` | `FAIL`/`FULL_FAIL` applies temporary villager price markup (2.5–3 min); `PERFECT`/`FULL_PERFECT` discounts emerald trades, rebates payment (25%/50%), and awards bonus emeralds/XP; `PERFECT`/`FULL_PERFECT` on Zombie Villager curing sets emerald purchase costs to 1 emerald while keeping resource-to-emerald buybacks profitable. |
 
-### Keybindings & Network Payloads
+### Rhythm Modes
 
-| Keybinding / Payload | Identifier | Purpose |
+| Mode | Controls | Notes |
 | :--- | :--- | :--- |
-| Lanes 1–4 | `key.rhythmcraft.lane_1` … `lane_4` (`D`, `F`, `J`, `K`) | Piano lane hits |
-| Duel Directions | `key.rhythmcraft.duel_left` / `up` / `down` / `right` (Arrows) | Duel Dance directional parries |
-| Open Settings | `key.rhythmcraft.open_config` (`O`) | Opens YACL configuration screen when no GUI is open |
-| S2C Payloads | `rhythmcraft:session_start`, `session_abort_s2c`, `session_result` | Server-to-client session chart seed, abort notifications, and scored results |
-| C2S Payloads | `rhythmcraft:session_finish`, `session_abort_c2s` | Client-to-server recorded `NoteInput` list and manual abort packets |
+| `PIANO` | `D`, `F`, `J`, `K` (2–6 lanes) | Falling-note highway with tempo shifts, trap pauses, multi-note `PERFECT` chord bursts (`3+` streak), and feedback popups positioned lower in the left free area outside the note lane. |
+| `OSU` | Mouse + `LMB`/`RMB` or `Z`/`X` | Flow-linked approach circles with combo groups. |
+| `DUEL` | Arrow keys | 4-direction parry arena with feint prompts. |
+| `CATCH` | `A`/`D`, Arrows, or Mouse (`+ Shift` dash) | Horizontal drop catcher with dash impulse. |
+| `PULSE` | `Space` or `LMB` | Single-button collapsing ring with double-peak BPM heartbeat visuals and double low `note_block.basedrum` cues ahead of each beat. |
+| `RANDOM` | Mode-dependent | Randomly selects one of the 5 modes per session. |
 
 ---
 
-## Installation & Build
+<p><img src="https://raw.githubusercontent.com/Heysh1n/heynight-mods/main/docs/banners/commands.png" alt="Commands" width="260"></p>
 
-### Requirements
+RhythmCraft registers no chat commands. All sessions start from vanilla gameplay interactions; client controls are bound via standard Minecraft Key Binds:
 
-- **Java**: `21+` (Minecraft `1.21.x`) / `25` (Minecraft `26.x`)
-- **Required Dependencies**: `heynightlib` (`>= 1.0.0`), Architectury API (`>= 13.0.0`), Fabric API (on Fabric)
-- **Optional Client Dependencies**: YetAnotherConfigLib (`yet_another_config_lib_v3`) for the in-game config screen, ModMenu (Fabric)
-- **Optional Mod Compatibility**: `life_xp_challenge` (recognizes `life_bottle`, `dynamic_xp_bottle`, `shield_core` as `RARE` fishing tier)
+| Keybinding / Action | Default Key | Purpose |
+| :--- | :--- | :--- |
+| `key.rhythmcraft.lane_1` – `lane_4` | `D`, `F`, `J`, `K` | Piano lane hit inputs |
+| `key.rhythmcraft.duel_left` / `up` / `down` / `right` | Arrow keys | Duel Dance directional inputs |
+| `key.rhythmcraft.open_config` | `O` | Opens YACL config screen (when YACL is installed) |
+| Pulse / osu! / Catch | `Space`, `LMB`/`RMB`, Mouse, `Shift` | Mode-specific hit and movement inputs |
 
-### Building from Source
+---
 
-```bash
-# Build RhythmCraft (and HeyNightLib) for Minecraft 26.2
-./gradlew build -Pmc=26.2
+<p><img src="https://raw.githubusercontent.com/Heysh1n/heynight-mods/main/docs/banners/permissions.png" alt="Permissions" width="260"></p>
 
-# Build only RhythmCraft for a specific version profile
-./gradlew :modules:rhythmcraft:build -Pmc=26.2
-```
+RhythmCraft enforces no custom permission nodes; all gameplay validation runs server-side per player.
 
-Compiled release JARs are copied automatically to `releases/rhythmcraft/`.
+| Role | Gameplay Minigames | Client HUD & Keybinds | Server Config (`config/rhythmcraft.json`) |
+| :--- | :---: | :---: | :---: |
+| `PLAYER` | Allowed | Allowed | Read-only (synced via session start payload) |
+| `MEDIA` | Allowed | Allowed | Read-only |
+| `MODER` | Allowed | Allowed | Read-only |
+| `ADMIN` | Allowed | Allowed | Read-only |
+| `OWNER` | Allowed | Allowed | Full file access (server host) |
 
-### Configuration Paths
+---
 
-```text
-config/
-└── rhythmcraft.json   # Per-module enable flags, mode, difficulty, hit windows, BPM/timbres, rewards, and fishing tier profiles
+### Configuration
+
+File path: `config/rhythmcraft.json` (also editable in-game via optional YACL screen).
+
+```json
+{
+  "fishing": {
+    "enabled": true,
+    "mode": "PIANO",
+    "difficulty": "NORMAL",
+    "perfectWindowMs": 60.0,
+    "goodWindowMs": 135.0,
+    "successAccuracyThreshold": 0.55,
+    "perfectAccuracyThreshold": 0.90
+  },
+  "forging": { "enabled": true, "mode": "PIANO", "removeAnvilTooExpensive": true },
+  "enchanting": { "enabled": true, "mode": "OSU" },
+  "brewing": { "enabled": true, "mode": "DUEL" },
+  "archaeology": { "enabled": true, "mode": "OSU" },
+  "smelting": { "enabled": true, "mode": "PULSE" },
+  "trading": { "enabled": true, "mode": "CATCH" }
+}
 ```
 
 ---
 
-## Architecture
+<p><img src="https://raw.githubusercontent.com/Heysh1n/heynight-mods/main/docs/banners/dependencies.png" alt="Dependencies" width="260"></p>
+
+<p>
+  <a href="https://github.com/Heysh1n/HeyNightLib"><img src="https://raw.githubusercontent.com/Heysh1n/heynight-mods/main/docs/icons/HNLib.png" alt="HeyNightLib" width="64" height="64"></a>
+</p>
+
+- **Required**: [HeyNightLib](https://github.com/Heysh1n/HeyNightLib) (`>= 1.0.0`)
+- **Required**: [Architectury API](https://github.com/architectury/architectury-api) (`>= 13.0.0`)
+- **Required (Fabric only)**: [Fabric API](https://github.com/FabricMC/fabric)
+- **Optional (Client)**: YetAnotherConfigLib (`yet_another_config_lib_v3`), ModMenu (Fabric)
+
+---
+
+<p><img src="https://raw.githubusercontent.com/Heysh1n/heynight-mods/main/docs/banners/architecture.png" alt="Architecture" width="260"></p>
 
 ```text
 modules/rhythmcraft/
-├── common/
-│   ├── build.gradle
-│   └── src/main/
-│       ├── java/com/hs1n/rhythmcraft/
-│       │   ├── Rhythmcraft.java
-│       │   ├── config/
-│       │   │   ├── RhythmConfigOpener.java
-│       │   │   ├── RhythmCraftConfig.java
-│       │   │   └── YaclConfigScreen.java
-│       │   ├── core/
-│       │   │   ├── HitRating.java
-│       │   │   ├── RhythmClient.java
-│       │   │   ├── RhythmDifficulty.java
-│       │   │   ├── RhythmFeatureType.java
-│       │   │   ├── RhythmKeyBindings.java
-│       │   │   ├── RhythmMode.java
-│       │   │   ├── RhythmPattern.java
-│       │   │   ├── RhythmScreenBase.java
-│       │   │   ├── RhythmSessionHub.java
-│       │   │   ├── RhythmSoundPlayer.java
-│       │   │   ├── catchgame/CatchScreen.java
-│       │   │   ├── duel/{DuelController.java, DuelScreen.java}
-│       │   │   ├── osu/{OsuController.java, OsuScreen.java}
-│       │   │   ├── piano/PianoScreen.java
-│       │   │   └── pulse/PulseScreen.java
-│       │   ├── feature/
-│       │   │   ├── archaeology/ArchaeologyFeature.java
-│       │   │   ├── brewing/BrewingFeature.java
-│       │   │   ├── enchanting/EnchantingFeature.java
-│       │   │   ├── fishing/{FishingLoot.java, FishingSession.java, FishingSessionManager.java, FishingTier.java}
-│       │   │   ├── forging/ForgingFeature.java
-│       │   │   ├── smelting/SmeltingFeature.java
-│       │   │   └── trading/TradingFeature.java
-│       │   ├── mixin/
-│       │   │   ├── AbstractContainerMenuMixin.java
-│       │   │   ├── AnvilMenuMixin.java
-│       │   │   ├── AnvilScreenMixin.java          # Client-only mixin
-│       │   │   ├── BrushableBlockEntityMixin.java
-│       │   │   ├── EnchantmentMenuMixin.java
-│       │   │   ├── EnchantmentMixin.java
-│       │   │   ├── FishingHookMixin.java
-│       │   │   └── *Accessor.java                 # Container/BlockEntity accessors
-│       │   └── network/
-│       │       ├── RhythmNetworking.java
-│       │       └── RhythmPayloads.java
-│       └── resources/
-│           ├── rhythmcraft.mixins.json
-│           └── assets/rhythmcraft/lang/{en_us.json, ru_ru.json, tr_tr.json}
+├── common/src/main/
+│   ├── java/com/hs1n/rhythmcraft/
+│   │   ├── config/{RhythmConfigOpener, RhythmCraftConfig, YaclConfigScreen}.java
+│   │   ├── core/{HitRating, RhythmClient, RhythmDifficulty, RhythmFeatureType, RhythmKeyBindings, RhythmMode, RhythmPattern, RhythmScreenBase, RhythmSessionHub, RhythmSoundPlayer, SessionGrade}.java
+│   │   ├── core/{catchgame/CatchScreen, duel/DuelController, duel/DuelScreen, osu/OsuController, osu/OsuScreen, piano/PianoScreen, pulse/PulseScreen}.java
+│   │   ├── feature/{archaeology, brewing, enchanting, fishing, forging, smelting, trading}/
+│   │   ├── mixin/{AbstractContainerMenuMixin, AnvilMenuMixin, AnvilScreenMixin, AnvilTooltipMixin, BrushableBlockEntityMixin, EnchantmentMenuMixin, EnchantmentMixin, FishingHookMixin, VillagerMixin, ZombieVillagerAccessor, *Accessor}.java
+│   │   └── network/{RhythmNetworking, RhythmPayloads}.java
+│   └── resources/assets/rhythmcraft/lang/{en_us, ru_ru, tr_tr}.json
 ├── fabric/
-│   ├── build.gradle
-│   └── src/main/
-│       ├── java/com/hs1n/rhythmcraft/fabric/
-│       │   ├── RhythmcraftFabric.java
-│       │   ├── RhythmcraftFabricClient.java
-│       │   └── RhythmcraftModMenu.java
-│       └── resources/fabric.mod.json
 └── neoforge/
-    ├── build.gradle
-    └── src/main/
-        ├── java/com/hs1n/rhythmcraft/neoforge/
-        │   ├── RhythmcraftNeoForge.java
-        │   └── RhythmcraftNeoForgeClient.java
-        └── resources/META-INF/neoforge.mods.toml
 ```
-
----
-
-## License
-
-Licensed under the **MIT License**.

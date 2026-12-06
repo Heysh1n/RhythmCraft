@@ -154,6 +154,30 @@ public final class RhythmSessionHub {
             int maxLatencyMs,
             SessionHandler handler
     ) {
+        return startDetailed(
+                player, feature, mode, modeExtraParam, subtitleKey, accentColor, timbre,
+                params, evalCfg, noteScrollTimeMs, countdownMs, baseTimeoutMs, maxLatencyMs,
+                "", handler
+        );
+    }
+
+    public static boolean startDetailed(
+            ServerPlayer player,
+            RhythmFeatureType feature,
+            RhythmMode mode,
+            double modeExtraParam,
+            String subtitleKey,
+            int accentColor,
+            String timbre,
+            RhythmPattern.Params params,
+            HitRating.EvalConfig evalCfg,
+            int noteScrollTimeMs,
+            int countdownMs,
+            int baseTimeoutMs,
+            int maxLatencyMs,
+            String catchPreviewId,
+            SessionHandler handler
+    ) {
         if (player == null || feature == null || handler == null || hasAnySession(player.getUUID())) return false;
         if (!NetworkManager.canPlayerReceive(player, RhythmPayloads.StartSessionPayload.TYPE)) {
             Rhythmcraft.LOGGER.debug("Skipping {} session for {}: client lacks rhythmcraft payload channel.",
@@ -184,7 +208,8 @@ public final class RhythmSessionHub {
                 evalCfg.perfectWindowMs(), evalCfg.goodWindowMs(),
                 evalCfg.comboMultiplierStep(), evalCfg.maxRewardMultiplier(),
                 evalCfg.xpLossPerMiss(), evalCfg.baseCatchXp(), evalCfg.perfectBonusXp(),
-                noteScrollTimeMs, clampedCountdown, now
+                noteScrollTimeMs, clampedCountdown, now,
+                catchPreviewId != null ? catchPreviewId : ""
         ));
         return true;
     }
@@ -206,7 +231,11 @@ public final class RhythmSessionHub {
     public static void handleFinish(ServerPlayer player, RhythmPayloads.FinishSessionPayload payload) {
         if (player == null || payload == null) return;
         ActiveEntry entry = ACTIVE.get(player.getUUID());
-        if (entry == null || entry.finished || entry.sessionId != payload.sessionId()) return;
+        if (entry == null || entry.finished
+                || entry.sessionId != payload.sessionId()
+                || entry.feature.ordinal() != payload.featureOrdinal()) {
+            return;
+        }
         entry.finished = true;
         ACTIVE.remove(player.getUUID(), entry);
 
@@ -240,6 +269,41 @@ public final class RhythmSessionHub {
                     eval.maxCombo(), eval.accuracy(), eval.rewardMultiplier(),
                     detail.xpGained(), detail.xpLost(), detail.summaryText(), detail.bonusTriggered()
             ));
+        }
+        sendSessionMiniReport(player, entry.feature, eval, detail);
+    }
+
+    private static void sendSessionMiniReport(
+            ServerPlayer player,
+            RhythmFeatureType feature,
+            HitRating.EvalResult eval,
+            OutcomeDetail detail
+    ) {
+        if (player == null || eval == null) return;
+        SessionGrade grade = SessionGrade.fromOutcome(eval.outcome());
+        int pct = (int) Math.round(eval.accuracy() * 100.0);
+        ChatFormatting gradeColor = switch (grade) {
+            case FULL_PERFECT -> ChatFormatting.LIGHT_PURPLE;
+            case PERFECT -> ChatFormatting.GOLD;
+            case SUCCESS -> ChatFormatting.GREEN;
+            case FAIL -> ChatFormatting.RED;
+            case FULL_FAIL -> ChatFormatting.DARK_RED;
+        };
+        Component header = Component.literal("[RhythmCraft] ").withStyle(ChatFormatting.AQUA)
+                .append(Component.translatable(feature.translationKey()).withStyle(ChatFormatting.WHITE, ChatFormatting.BOLD))
+                .append(Component.literal(" • ").withStyle(ChatFormatting.DARK_GRAY))
+                .append(Component.translatable(grade.labelKey()).withStyle(gradeColor, ChatFormatting.BOLD))
+                .append(Component.literal(" (" + pct + "%) ").withStyle(ChatFormatting.GRAY))
+                .append(Component.translatable("rhythmcraft.report.counts",
+                        eval.perfectCount(), eval.goodCount(), eval.missCount()).withStyle(ChatFormatting.GRAY));
+        player.sendSystemMessage(header);
+        if (detail != null && detail.summaryText() != null && !detail.summaryText().isBlank()) {
+            player.sendSystemMessage(Component.literal("  ↳ ").withStyle(ChatFormatting.DARK_GRAY)
+                    .append(Component.literal(detail.summaryText()).withStyle(
+                            grade == SessionGrade.FULL_FAIL || grade == SessionGrade.FAIL
+                                    ? ChatFormatting.RED
+                                    : (detail.bonusTriggered() ? ChatFormatting.YELLOW : ChatFormatting.GRAY)
+                    )));
         }
     }
 

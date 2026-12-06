@@ -16,10 +16,13 @@
     "EnchantmentMixin",
     "BrewingStandAccessor",
     "BrushableBlockEntityAccessor",
-    "BrushableBlockEntityMixin"
+    "BrushableBlockEntityMixin",
+    "VillagerMixin",
+    "ZombieVillagerAccessor"
   ],
   "client": [
-    "AnvilScreenMixin"
+    "AnvilScreenMixin",
+    "AnvilTooltipMixin"
   ],
   "injectors": {
     "defaultRequire": 1

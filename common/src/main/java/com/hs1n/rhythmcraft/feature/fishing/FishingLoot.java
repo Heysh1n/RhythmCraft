@@ -124,6 +124,24 @@ public final class FishingLoot {
         return FishingTier.COMMON_FISH;
     }
 
+    public static FishingCatchPreview detectCatchPreview(List<ItemStack> loot, FishingTier tier) {
+        FishingTier resolved = tier != null ? tier : classifyTier(loot);
+        return switch (resolved) {
+            case TREASURE, RARE -> FishingCatchPreview.TREASURE;
+            case JUNK -> FishingCatchPreview.JUNK;
+            case COMMON_FISH -> {
+                if (loot != null) {
+                    for (ItemStack stack : loot) {
+                        if (!stack.isEmpty() && stack.getItem() == Items.SALMON) {
+                            yield FishingCatchPreview.FISH_SALMON;
+                        }
+                    }
+                }
+                yield FishingCatchPreview.FISH_TROUT;
+            }
+        };
+    }
+
     public static String detectEnvironment(ServerLevel level, BlockPos pos) {
         Holder<Biome> biome = level.getBiome(pos);
         if ((!level.canSeeSky(pos.above()) && pos.getY() < 55)
@@ -225,9 +243,10 @@ public final class FishingLoot {
                 if (high) level.sendParticles(ParticleTypes.HAPPY_VILLAGER, x, y + 0.3, z, 10, 0.35, 0.3, 0.35, 0.05);
                 level.playSound(null, soundPos, timbre, SoundSource.PLAYERS, 0.9f, RhythmPattern.notePitch(15));
             }
-            case FAIL -> {
+            case FAIL, FULL_FAIL -> {
                 level.sendParticles(ParticleTypes.SPLASH, x, y, z, 8, 0.25, 0.1, 0.25, 0.05);
-                level.playSound(null, soundPos, SoundEvents.NOTE_BLOCK_BASS.value(), SoundSource.PLAYERS, 0.7f, RhythmPattern.notePitch(4));
+                level.playSound(null, soundPos, SoundEvents.NOTE_BLOCK_BASS.value(), SoundSource.PLAYERS, 0.7f,
+                        outcome.isFullFail() ? RhythmPattern.notePitch(1) : RhythmPattern.notePitch(4));
             }
         }
     }
