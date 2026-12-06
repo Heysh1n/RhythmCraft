@@ -1,5 +1,5 @@
 <div align="center">
-  <img src="https://i.imgur.com/xmfhjCQ.png" alt="RhythmCraft" width="128" />
+  <img style="border-radius: 20px;" src="https://i.imgur.com/xmfhjCQ.png" alt="RhythmCraft" width="128" />
   <h1>RhythmCraft</h1>
   <p>Interactive rhythm-based minigames (<code>rhythmcraft</code>) for Fabric and NeoForge.</p>
   <p>
