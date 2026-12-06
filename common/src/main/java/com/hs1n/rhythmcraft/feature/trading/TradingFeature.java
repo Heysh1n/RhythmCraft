@@ -1,11 +1,11 @@
 package com.hs1n.rhythmcraft.feature.trading;
 
+import com.hs1n.rhythmcraft.compat.RhythmCompat;
 import com.hs1n.rhythmcraft.config.RhythmCraftConfig;
 import com.hs1n.rhythmcraft.core.HitRating;
 import com.hs1n.rhythmcraft.core.RhythmFeatureType;
 import com.hs1n.rhythmcraft.core.RhythmSessionHub;
 import com.hs1n.rhythmcraft.mixin.MerchantMenuAccessor;
-import com.hs1n.rhythmcraft.mixin.ZombieVillagerAccessor;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.network.chat.Component;
@@ -16,11 +16,10 @@ import net.minecraft.sounds.SoundSource;
 import net.minecraft.stats.Stats;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.effect.MobEffects;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.ExperienceOrb;
-import net.minecraft.world.entity.ai.gossip.GossipType;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.item.ItemEntity;
-import net.minecraft.world.entity.monster.zombie.ZombieVillager;
-import net.minecraft.world.entity.npc.villager.Villager;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.MerchantContainer;
 import net.minecraft.world.inventory.MerchantMenu;
@@ -28,6 +27,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.trading.Merchant;
 import net.minecraft.world.item.trading.MerchantOffer;
+import net.minecraft.world.item.trading.MerchantOffers;
 
 import java.util.Map;
 import java.util.UUID;
@@ -134,9 +134,9 @@ public final class TradingFeature {
                             boolean fullFail = outcome.isFullFail();
                             PricingMode mode = fullFail ? PricingMode.MARKUP_FULL_FAIL : PricingMode.MARKUP_FAIL;
                             long durationMs = fullFail ? FULL_FAIL_MARKUP_DURATION_MS : FAIL_MARKUP_DURATION_MS;
-                            if (trader instanceof Villager villager) {
+                            if (trader instanceof Entity villager && RhythmCompat.isVillager(villager)) {
                                 recordVillagerModifier(villager, sp, mode, durationMs);
-                                villager.getGossips().add(sp.getUUID(), GossipType.MINOR_NEGATIVE, fullFail ? 15 : 8);
+                                RhythmCompat.addVillagerNegativeGossip(villager, sp.getUUID(), fullFail ? 15 : 8);
                                 applyCustomPricing(villager, sp);
                                 if (sp.level() instanceof ServerLevel sl) {
                                     sl.sendParticles(ParticleTypes.ANGRY_VILLAGER,
@@ -178,7 +178,7 @@ public final class TradingFeature {
                             }
 
                             // Also grant temporary emerald-purchase discount on this villager
-                            if (trader instanceof Villager villager) {
+                            if (trader instanceof Entity villager && RhythmCompat.isVillager(villager)) {
                                 PricingMode mode = fullPerfect ? PricingMode.DISCOUNT_FULL_PERFECT : PricingMode.DISCOUNT_PERFECT;
                                 recordVillagerModifier(villager, sp, mode, TRADE_DISCOUNT_DURATION_MS);
                                 applyCustomPricing(villager, sp);
@@ -213,15 +213,15 @@ public final class TradingFeature {
     }
 
     /**
-     * Triggers the trading rhythm minigame when curing a weakened {@link ZombieVillager} with a Golden Apple.
+     * Triggers the trading rhythm minigame when curing a weakened ZombieVillager with a Golden Apple.
      * On PERFECT / FULL_PERFECT, grants maximum emerald discount (down to 1 emerald) on the cured villager
      * while preserving profitable resource-to-emerald buyback trades.
      */
-    public static boolean tryStartZombieCure(ServerPlayer player, ZombieVillager zombieVillager, InteractionHand hand) {
+    public static boolean tryStartZombieCure(ServerPlayer player, LivingEntity zombieVillager, InteractionHand hand) {
         RhythmCraftConfig.TradingConfig cfg = RhythmCraftConfig.get().trading;
-        if (!cfg.enabled || player == null || zombieVillager == null) return false;
+        if (!cfg.enabled || player == null || zombieVillager == null || !RhythmCompat.isZombieVillager(zombieVillager)) return false;
         if (RhythmSessionHub.hasAnySession(player.getUUID())) return false;
-        if (zombieVillager.isConverting() || !zombieVillager.hasEffect(MobEffects.WEAKNESS)) return false;
+        if (RhythmCompat.isZombieVillagerConverting(zombieVillager) || !zombieVillager.hasEffect(MobEffects.WEAKNESS)) return false;
 
         ItemStack held = player.getItemInHand(hand);
         if (!held.is(Items.GOLDEN_APPLE)) return false;
@@ -239,14 +239,14 @@ public final class TradingFeature {
                     public boolean validateTick(ServerPlayer sp) {
                         return zombieVillager.isAlive()
                                 && !zombieVillager.isRemoved()
-                                && !zombieVillager.isConverting()
+                                && !RhythmCompat.isZombieVillagerConverting(zombieVillager)
                                 && sp.level() == zombieVillager.level()
                                 && sp.distanceToSqr(zombieVillager) <= 256.0;
                     }
 
                     @Override
                     public RhythmSessionHub.OutcomeDetail onComplete(ServerPlayer sp, HitRating.EvalResult eval) {
-                        if (!zombieVillager.isAlive() || zombieVillager.isRemoved() || zombieVillager.isConverting()) {
+                        if (!zombieVillager.isAlive() || zombieVillager.isRemoved() || RhythmCompat.isZombieVillagerConverting(zombieVillager)) {
                             returnPayments(sp, level, pos, spentApple, ItemStack.EMPTY);
                             return new RhythmSessionHub.OutcomeDetail(
                                     Component.translatable("rhythmcraft.trading.result.refunded").getString(), false, 0, 0);
@@ -278,7 +278,7 @@ public final class TradingFeature {
                                     : "rhythmcraft.trading.cure.result.fail";
                         }
 
-                        ((ZombieVillagerAccessor) zombieVillager).rhythmcraft$startConverting(sp.getUUID(), conversionTicks);
+                        RhythmCompat.startZombieVillagerConverting(zombieVillager, sp.getUUID(), conversionTicks);
                         if (level != null) {
                             level.playSound(null, zombieVillager.blockPosition(), SoundEvents.ZOMBIE_VILLAGER_CURE,
                                     SoundSource.NEUTRAL, 1.0f, bonus ? 1.15f : 0.9f);
@@ -305,10 +305,10 @@ public final class TradingFeature {
     }
 
     /**
-     * Called from {@code VillagerMixin} right when a {@link ZombieVillager} finishes converting into a {@link Villager}.
+     * Called from {@code VillagerMixin} right when a ZombieVillager finishes converting into a Villager.
      */
-    public static void onVillagerCured(Villager villager, ServerPlayer curer) {
-        if (villager == null || curer == null) return;
+    public static void onVillagerCured(Entity villager, ServerPlayer curer) {
+        if (villager == null || curer == null || !RhythmCompat.isVillager(villager)) return;
         PendingCureGrade pending = PENDING_CURE_GRADES.remove(curer.getUUID());
         if (pending == null) return;
         // Ignore stale entries older than 15 minutes
@@ -328,13 +328,13 @@ public final class TradingFeature {
         }
     }
 
-    public static void recordVillagerModifier(Villager villager, Player player, PricingMode mode, long durationMs) {
+    public static void recordVillagerModifier(Entity villager, Player player, PricingMode mode, long durationMs) {
         if (villager == null || player == null || mode == null || mode == PricingMode.NONE) return;
         long expires = durationMs > 0L ? (System.currentTimeMillis() + durationMs) : 0L;
         ACTIVE_MODIFIERS.put(modKey(villager.getUUID(), player.getUUID()), new PriceModifier(mode, expires));
     }
 
-    public static PricingMode resolvePricingMode(Villager villager, Player player) {
+    public static PricingMode resolvePricingMode(Entity villager, Player player) {
         if (villager == null || player == null) return PricingMode.NONE;
         String key = modKey(villager.getUUID(), player.getUUID());
         PriceModifier mod = ACTIVE_MODIFIERS.get(key);
@@ -346,7 +346,7 @@ public final class TradingFeature {
                 return mod.mode();
             }
         }
-        if (villager.entityTags().contains(TAG_CURE_MAX_PREFIX + player.getUUID())) {
+        if (RhythmCompat.hasEntityTag(villager, TAG_CURE_MAX_PREFIX + player.getUUID())) {
             return PricingMode.CURE_MAX_DISCOUNT;
         }
         return PricingMode.NONE;
@@ -356,10 +356,12 @@ public final class TradingFeature {
      * Applies RhythmCraft temporary markups, trade discounts, or permanent zombie-cure 1-emerald discounts
      * onto all active offers of {@code villager} for {@code player}.
      */
-    public static void applyCustomPricing(Villager villager, Player player) {
+    public static void applyCustomPricing(Entity villager, Player player) {
         PricingMode mode = resolvePricingMode(villager, player);
         if (mode == PricingMode.NONE) return;
-        for (MerchantOffer offer : villager.getOffers()) {
+        MerchantOffers offers = RhythmCompat.getVillagerOffers(villager);
+        if (offers == null) return;
+        for (MerchantOffer offer : offers) {
             applyOfferPricing(offer, mode);
         }
     }
@@ -429,7 +431,7 @@ public final class TradingFeature {
     private static void giveOrDrop(ServerPlayer player, ItemStack stack) {
         if (stack == null || stack.isEmpty()) return;
         if (!player.getInventory().add(stack)) {
-            player.drop(stack, false);
+            RhythmCompat.dropItem(player, stack);
         }
     }
 }

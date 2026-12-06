@@ -1,5 +1,6 @@
 package com.hs1n.rhythmcraft.feature.brewing;
 
+import com.hs1n.rhythmcraft.compat.RhythmCompat;
 import com.hs1n.rhythmcraft.config.RhythmCraftConfig;
 import com.hs1n.rhythmcraft.core.HitRating;
 import com.hs1n.rhythmcraft.core.RhythmFeatureType;
@@ -20,7 +21,6 @@ import net.minecraft.world.level.block.entity.BrewingStandBlockEntity;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Optional;
 
 public final class BrewingFeature {
     private BrewingFeature() {}
@@ -60,12 +60,7 @@ public final class BrewingFeature {
 
                         BrewingStandAccessor beAcc = (BrewingStandAccessor) be;
                         NonNullList<ItemStack> items = beAcc.rhythmcraft$items();
-                        boolean brewedNow = false;
-                        if (beAcc.rhythmcraft$brewTime() > 0 && BrewingStandAccessor.rhythmcraft$isBrewable(level.potionBrewing(), items)) {
-                            beAcc.rhythmcraft$setBrewTime(0);
-                            BrewingStandAccessor.rhythmcraft$doBrew(level, targetPos, items);
-                            brewedNow = true;
-                        }
+                        boolean brewedNow = RhythmCompat.isBrewableAndDoBrew(level, targetPos, be, items);
 
                         boolean fullPerfect = eval.outcome().isFullPerfect();
                         boolean perfect = eval.outcome().isPerfectOrBetter();
@@ -98,7 +93,7 @@ public final class BrewingFeature {
                                     } else if (fullPerfect) {
                                         ItemStack copy = template.copyWithCount(1);
                                         if (!sp.getInventory().add(copy)) {
-                                            sp.drop(copy, false);
+                                            RhythmCompat.dropItem(sp, copy);
                                         }
                                         duplicated = true;
                                     }
@@ -170,14 +165,7 @@ public final class BrewingFeature {
         }
 
         if (!changed) return false;
-        Optional<String> preservedName = contents.customName()
-                .or(() -> contents.potion().map(p -> p.value().name()));
-        stack.set(DataComponents.POTION_CONTENTS, new PotionContents(
-                Optional.empty(),
-                Optional.of(contents.getColor()),
-                upgraded,
-                preservedName
-        ));
+        RhythmCompat.setUpgradedPotionContents(stack, contents, upgraded);
         return true;
     }
 }

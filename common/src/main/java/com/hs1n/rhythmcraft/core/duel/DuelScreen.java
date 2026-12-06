@@ -1,6 +1,7 @@
 package com.hs1n.rhythmcraft.core.duel;
 
 import com.hs1n.heynightlib.client.HudDrawHelper;
+import com.hs1n.rhythmcraft.compat.RhythmCanvas;
 import com.hs1n.rhythmcraft.config.RhythmCraftConfig;
 import com.hs1n.rhythmcraft.core.HitRating;
 import com.hs1n.rhythmcraft.core.RhythmFeatureType;
@@ -10,8 +11,6 @@ import com.hs1n.rhythmcraft.core.RhythmScreenBase;
 import com.hs1n.rhythmcraft.core.RhythmSoundPlayer;
 import com.hs1n.rhythmcraft.network.RhythmPayloads;
 import net.minecraft.ChatFormatting;
-import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.input.KeyEvent;
 import net.minecraft.network.chat.Component;
 
 import java.util.List;
@@ -112,7 +111,7 @@ public final class DuelScreen extends RhythmScreenBase {
     }
 
     @Override
-    protected void renderResultBackdrop(GuiGraphicsExtractor g) {
+    protected void renderResultBackdrop(RhythmCanvas g) {
         int accent = HitRating.Outcome.fromOrdinal(serverResult.outcomeOrdinal()).accentColor();
         int bw = Math.clamp((int) Math.round(this.width * Math.min(8.0, edgeBandWidthPct) / 100.0), 18, 44);
         int bh = Math.clamp((int) Math.round(this.height * Math.min(8.0, edgeBandWidthPct) / 100.0), 16, 40);
@@ -122,7 +121,7 @@ public final class DuelScreen extends RhythmScreenBase {
     }
 
     @Override
-    protected void renderGameplay(GuiGraphicsExtractor g, int mouseX, int mouseY) {
+    protected void renderGameplay(RhythmCanvas g, int mouseX, int mouseY) {
         int totalMs = controller.totalElapsedMs();
         int elapsedMs = totalMs - countdownMs;
         int visualMs = elapsedMs + controller.visualOffsetMs();
@@ -161,14 +160,14 @@ public final class DuelScreen extends RhythmScreenBase {
         int hudY = bandH + 6;
         boolean showHud = (this.height - bandH * 2) >= 72;
         if (showHud) {
-            HudDrawHelper.drawPanel(g, hudX, hudY, hudW, 34, theme.panelBg, (theme.primary & 0x00FFFFFF) | 0xCC000000);
+            g.drawPanel(hudX, hudY, hudW, 34, theme.panelBg, (theme.primary & 0x00FFFFFF) | 0xCC000000);
             float progress = inCountdown ? 0.0f : (float) elapsedMs / Math.max(1, chart.totalDurationMs());
-            HudDrawHelper.drawProgressBar(g, hudX + 4, hudY + 14, hudW - 8, 3, progress, 0xAA1F2433, theme.primary);
+            g.drawProgressBar(hudX + 4, hudY + 14, hudW - 8, 3, progress, 0xAA1F2433, theme.primary);
         }
 
         if (inCountdown) {
             int secLeft = Math.max(1, (int) Math.ceil((countdownMs - totalMs) / 1000.0));
-            HudDrawHelper.drawPanel(g, centerX - 40, centerY - 34, 80, 68, 0xD80D1018, theme.primary);
+            g.drawPanel(centerX - 40, centerY - 34, 80, 68, 0xD80D1018, theme.primary);
             drawBigNumber(g, secLeft, centerX, centerY - 24, theme.primary);
         }
 
@@ -185,7 +184,7 @@ public final class DuelScreen extends RhythmScreenBase {
             int base = bands.isFeint[dir] ? (colorblind ? FEINT_CB_MAIN : FEINT_MAIN) : dirMain(dir);
             int bgA = Math.clamp((int) (0x60 + bright * 0x55), 0x55, 0xCC);
             int borderA = Math.clamp((int) (0x55 + bright * 0xAA), 0x55, 0xFF);
-            HudDrawHelper.drawPanel(g, px, py, pillW, 14, (bgA << 24) | 0x0B0E16, (borderA << 24) | (base & 0x00FFFFFF));
+            g.drawPanel(px, py, pillW, 14, (bgA << 24) | 0x0B0E16, (borderA << 24) | (base & 0x00FFFFFF));
             if (colorblind) {
                 drawColorblindIcon(g, dir, px + 6, bp[dir][1], (borderA << 24) | (base & 0x00FFFFFF));
             }
@@ -269,7 +268,7 @@ public final class DuelScreen extends RhythmScreenBase {
         renderFishingCatchPreviewCentered(g, centerX, this.height - bandH - 38);
     }
 
-    private void renderFeatureCenter(GuiGraphicsExtractor g, int cx, int cy, int totalMs, boolean inCountdown) {
+    private void renderFeatureCenter(RhythmCanvas g, int cx, int cy, int totalMs, boolean inCountdown) {
         if (inCountdown) return;
 
         double bpm = Math.max(40.0, startPayload.patternParams().bpm());
@@ -310,7 +309,7 @@ public final class DuelScreen extends RhythmScreenBase {
         }
     }
 
-    private void drawSmeltingEmblem(GuiGraphicsExtractor g, int cx, int cy, int totalMs, float beatFrac,
+    private void drawSmeltingEmblem(RhythmCanvas g, int cx, int cy, int totalMs, float beatFrac,
                                     boolean pulse, float lungeFrac) {
         int outer = (theme.primary & 0x00FFFFFF) | (pulse || lungeFrac > 0.0f ? 0xEE000000 : 0xCC000000);
         int mid = 0xEEFFAE3B;
@@ -329,7 +328,7 @@ public final class DuelScreen extends RhythmScreenBase {
         }
     }
 
-    private void drawTradingEmblem(GuiGraphicsExtractor g, int cx, int cy, double beatPhase,
+    private void drawTradingEmblem(RhythmCanvas g, int cx, int cy, double beatPhase,
                                    float beatFrac, boolean pulse, float lungeFrac) {
         int bobY = (int) Math.round(Math.sin(beatPhase) * 2.0);
         int edge = 0xDD15803D;
@@ -344,7 +343,7 @@ public final class DuelScreen extends RhythmScreenBase {
         }
     }
 
-    private void drawForgingEmblem(GuiGraphicsExtractor g, int cx, int cy, float beatFrac, boolean pulse,
+    private void drawForgingEmblem(RhythmCanvas g, int cx, int cy, float beatFrac, boolean pulse,
                                    float lungeFrac, int lx, int ly) {
         int ringR = 11 + Math.round((lungeFrac > 0.0f ? (1.0f - lungeFrac) : beatFrac) * 16.0f);
         int ringA = Math.clamp((int) ((lungeFrac > 0.0f ? lungeFrac : (1.0f - beatFrac)) * 0xB8), 0, 0xCC);
@@ -369,7 +368,7 @@ public final class DuelScreen extends RhythmScreenBase {
         }
     }
 
-    private void drawEnchantingEmblem(GuiGraphicsExtractor g, int cx, int cy, double beatPhase,
+    private void drawEnchantingEmblem(RhythmCanvas g, int cx, int cy, double beatPhase,
                                       float beatFrac, float lungeFrac) {
         int outerR = 13 + Math.round(lungeFrac * 6.0f + (1.0f - beatFrac) * 3.0f);
         int innerR = 7 + Math.round(lungeFrac * 3.0f);
@@ -391,7 +390,7 @@ public final class DuelScreen extends RhythmScreenBase {
         }
     }
 
-    private void drawBrewingEmblem(GuiGraphicsExtractor g, int cx, int cy, int totalMs, float beatFrac,
+    private void drawBrewingEmblem(RhythmCanvas g, int cx, int cy, int totalMs, float beatFrac,
                                    boolean pulse, float lungeFrac) {
         int glass = (theme.highlight & 0x00FFFFFF) | 0xBB000000;
         int rim = 0xDDE6ECF8;
@@ -415,7 +414,7 @@ public final class DuelScreen extends RhythmScreenBase {
         }
     }
 
-    private void drawArchaeologyEmblem(GuiGraphicsExtractor g, int cx, int cy, double beatPhase,
+    private void drawArchaeologyEmblem(RhythmCanvas g, int cx, int cy, double beatPhase,
                                        float beatFrac, float lungeFrac, int lx) {
         int sweepX = (int) Math.round(Math.sin(beatPhase * 0.5) * 6.0) + lx / 2;
         int sweepY = (int) Math.round(Math.cos(beatPhase) * 2.0);
@@ -436,7 +435,7 @@ public final class DuelScreen extends RhythmScreenBase {
         }
     }
 
-    private static void drawDiamondOutline(GuiGraphicsExtractor g, int cx, int cy, int radius, int col) {
+    private static void drawDiamondOutline(RhythmCanvas g, int cx, int cy, int radius, int col) {
         for (int i = 0; i <= radius; i++) {
             int j = radius - i;
             g.fill(cx + i, cy - j, cx + i + 1, cy - j + 1, col);
@@ -446,7 +445,7 @@ public final class DuelScreen extends RhythmScreenBase {
         }
     }
 
-    private static void drawSprite(GuiGraphicsExtractor g, String[] sprite, int cx, int cy, int px,
+    private static void drawSprite(RhythmCanvas g, String[] sprite, int cx, int cy, int px,
                                    int col1, int col2, int col3) {
         int sx = cx - (sprite[0].length() * px) / 2;
         int sy = cy - (sprite.length * px) / 2;
@@ -468,7 +467,7 @@ public final class DuelScreen extends RhythmScreenBase {
         }
     }
 
-    private void renderEdgeBand(GuiGraphicsExtractor g, int dir, int bandW, int bandH, int totalMs,
+    private void renderEdgeBand(RhythmCanvas g, int dir, int bandW, int bandH, int totalMs,
                                 boolean inCountdown, DuelController.BandState bands) {
         boolean feint = bands.isFeint[dir];
         float intensity = bands.intensity[dir];
@@ -508,7 +507,7 @@ public final class DuelScreen extends RhythmScreenBase {
         }
     }
 
-    private void renderFeedbackOverlay(GuiGraphicsExtractor g, int dir, int bandW, int bandH, boolean isFeint, int visualMs) {
+    private void renderFeedbackOverlay(RhythmCanvas g, int dir, int bandW, int bandH, boolean isFeint, int visualMs) {
         DuelController.Feedback fb = controller.edgeFeedback[dir];
         int age = visualMs - controller.feedbackStartMs[dir];
         int dur = controller.feedbackDurationMs[dir];
@@ -541,7 +540,7 @@ public final class DuelScreen extends RhythmScreenBase {
         }
     }
 
-    private void renderSparks(GuiGraphicsExtractor g, int bandW, int bandH, int visualMs) {
+    private void renderSparks(RhythmCanvas g, int bandW, int bandH, int visualMs) {
         int themeSparkRgb = theme.sparkAccent & 0x00FFFFFF;
         for (int dir = 0; dir < RhythmPattern.DUEL_DIRS; dir++) {
             int age = visualMs - controller.sparkStartMs[dir];
@@ -585,13 +584,13 @@ public final class DuelScreen extends RhythmScreenBase {
         }
     }
 
-    private void renderLegacyRings(GuiGraphicsExtractor g, int cx, int cy, int totalMs, int visualMs, boolean inCountdown) {
+    private void renderLegacyRings(RhythmCanvas g, int cx, int cy, int totalMs, int visualMs, boolean inCountdown) {
         g.outline(cx - 28, cy - 28, 56, 56, (theme.primary & 0x00FFFFFF) | 0x33000000);
         for (int dir = 0; dir < RhythmPattern.DUEL_DIRS; dir++) {
             int tx = cx + DIR_DX[dir] * 54;
             int ty = cy + DIR_DY[dir] * 54;
             int col = dirMain(dir);
-            HudDrawHelper.drawPanel(g, tx - 10, ty - 10, 20, 20, (col & 0x00FFFFFF) | 0x1E000000, (col & 0x00FFFFFF) | 0x88000000);
+            g.drawPanel(tx - 10, ty - 10, 20, 20, (col & 0x00FFFFFF) | 0x1E000000, (col & 0x00FFFFFF) | 0x88000000);
         }
         if (inCountdown) return;
         double goodWin = startPayload.goodWindowMs();
@@ -610,7 +609,7 @@ public final class DuelScreen extends RhythmScreenBase {
         }
     }
 
-    private void drawMiteredGradient(GuiGraphicsExtractor g, int dir, int bandW, int bandH, int rgbColor, float maxAlpha) {
+    private void drawMiteredGradient(RhythmCanvas g, int dir, int bandW, int bandH, int rgbColor, float maxAlpha) {
         if (maxAlpha <= 0.005f) return;
         int rgb = rgbColor & 0x00FFFFFF;
         for (int s = 0; s < GRADIENT_STRIPS; s++) {
@@ -632,7 +631,7 @@ public final class DuelScreen extends RhythmScreenBase {
         }
     }
 
-    private void drawSolidTrim(GuiGraphicsExtractor g, int dir, int offset, int thick, int col) {
+    private void drawSolidTrim(RhythmCanvas g, int dir, int offset, int thick, int col) {
         switch (dir) {
             case RhythmPattern.DIR_LEFT -> g.fill(offset, offset, offset + thick, this.height - offset, col);
             case RhythmPattern.DIR_RIGHT -> g.fill(this.width - offset - thick, offset, this.width - offset, this.height - offset, col);
@@ -642,7 +641,7 @@ public final class DuelScreen extends RhythmScreenBase {
         }
     }
 
-    private void drawSweepLine(GuiGraphicsExtractor g, int dir, int bandW, int bandH, float u, int col) {
+    private void drawSweepLine(RhythmCanvas g, int dir, int bandW, int bandH, float u, int col) {
         float rem = 1.0f - Math.clamp(u, 0.0f, 1.0f);
         switch (dir) {
             case RhythmPattern.DIR_LEFT -> {
@@ -669,7 +668,7 @@ public final class DuelScreen extends RhythmScreenBase {
         }
     }
 
-    private void drawDashedTrim(GuiGraphicsExtractor g, int dir, int col) {
+    private void drawDashedTrim(RhythmCanvas g, int dir, int col) {
         switch (dir) {
             case RhythmPattern.DIR_LEFT -> { for (int y = 4; y < this.height - 4; y += 18) g.fill(0, y, 3, Math.min(this.height - 4, y + 10), col); }
             case RhythmPattern.DIR_RIGHT -> { for (int y = 4; y < this.height - 4; y += 18) g.fill(this.width - 3, y, this.width, Math.min(this.height - 4, y + 10), col); }
@@ -679,7 +678,7 @@ public final class DuelScreen extends RhythmScreenBase {
         }
     }
 
-    private void drawFeintHatching(GuiGraphicsExtractor g, int dir, int bandW, int bandH, int col) {
+    private void drawFeintHatching(RhythmCanvas g, int dir, int bandW, int bandH, int col) {
         int spacing = colorblind ? 12 : 16;
         int seg = colorblind ? 3 : 2;
         int depthW = Math.max(10, (bandW * 3) / 4);
@@ -705,7 +704,7 @@ public final class DuelScreen extends RhythmScreenBase {
         }
     }
 
-    private void drawFeintCross(GuiGraphicsExtractor g, int dir, int bandW, int bandH, int col) {
+    private void drawFeintCross(RhythmCanvas g, int dir, int bandW, int bandH, int col) {
         int[] p = badgePos(dir, bandW, bandH);
         int cx = p[0] + ((dir == RhythmPattern.DIR_UP || dir == RhythmPattern.DIR_DOWN) ? 34 : 0);
         int cy = p[1] - ((dir == RhythmPattern.DIR_LEFT || dir == RhythmPattern.DIR_RIGHT) ? 20 : 0);
@@ -724,7 +723,7 @@ public final class DuelScreen extends RhythmScreenBase {
         };
     }
 
-    private static void drawStreakPips(GuiGraphicsExtractor g, int dir, int cx, int cy, int rem, int hiColor) {
+    private static void drawStreakPips(RhythmCanvas g, int dir, int cx, int cy, int rem, int hiColor) {
         int count = Math.clamp(rem, 1, 4);
         int fill = 0xFF000000 | (hiColor & 0x00FFFFFF);
         if (dir == RhythmPattern.DIR_LEFT || dir == RhythmPattern.DIR_RIGHT) {
@@ -744,7 +743,7 @@ public final class DuelScreen extends RhythmScreenBase {
         }
     }
 
-    private static void drawColorblindIcon(GuiGraphicsExtractor g, int dir, int cx, int cy, int col) {
+    private static void drawColorblindIcon(RhythmCanvas g, int dir, int cx, int cy, int col) {
         switch (dir) {
             case RhythmPattern.DIR_LEFT -> { g.fill(cx, cy - 2, cx + 1, cy + 3, col); g.fill(cx - 1, cy - 1, cx + 2, cy + 2, col); g.fill(cx - 2, cy, cx + 3, cy + 1, col); }
             case RhythmPattern.DIR_UP -> { g.fill(cx, cy - 2, cx + 1, cy - 1, col); g.fill(cx - 1, cy - 1, cx + 2, cy, col); g.fill(cx - 2, cy, cx + 3, cy + 2, col); }
@@ -754,7 +753,7 @@ public final class DuelScreen extends RhythmScreenBase {
         }
     }
 
-    private static void drawFish(GuiGraphicsExtractor g, int cx, int cy, boolean pulse, int accent) {
+    private static void drawFish(RhythmCanvas g, int cx, int cy, boolean pulse, int accent) {
         int sx = cx - FISH_SILHOUETTE[0].length();
         int sy = cy - FISH_SILHOUETTE.length - (pulse ? 1 : 0);
         int body = (accent & 0x00FFFFFF) | (pulse ? 0xD8000000 : 0xB8000000);
@@ -780,9 +779,9 @@ public final class DuelScreen extends RhythmScreenBase {
     }
 
     @Override
-    public boolean keyPressed(KeyEvent event) {
+    protected boolean onRhythmKeyPressed(int keyCode, int scanCode, int modifiers) {
         if (phase == Phase.PLAYING) {
-            int dir = RhythmKeyBindings.resolveDuelDirection(event);
+            int dir = RhythmKeyBindings.resolveDuelDirection(keyCode, scanCode, modifiers);
             if (dir >= 0) {
                 if (!dirKeyDown[dir]) {
                     dirKeyDown[dir] = true;
@@ -791,16 +790,16 @@ public final class DuelScreen extends RhythmScreenBase {
                 return true;
             }
         }
-        return super.keyPressed(event);
+        return super.onRhythmKeyPressed(keyCode, scanCode, modifiers);
     }
 
     @Override
-    public boolean keyReleased(KeyEvent event) {
-        int dir = RhythmKeyBindings.resolveDuelDirection(event);
+    protected boolean onRhythmKeyReleased(int keyCode, int scanCode, int modifiers) {
+        int dir = RhythmKeyBindings.resolveDuelDirection(keyCode, scanCode, modifiers);
         if (dir >= 0 && dir < dirKeyDown.length) {
             dirKeyDown[dir] = false;
             return true;
         }
-        return super.keyReleased(event);
+        return super.onRhythmKeyReleased(keyCode, scanCode, modifiers);
     }
 }

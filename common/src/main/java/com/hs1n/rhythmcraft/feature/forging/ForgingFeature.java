@@ -2,6 +2,7 @@ package com.hs1n.rhythmcraft.feature.forging;
 
 import com.hs1n.heynightlib.util.AnvilGuard;
 import com.hs1n.heynightlib.util.EnchantmentMergeAnalyzer;
+import com.hs1n.rhythmcraft.compat.RhythmCompat;
 import com.hs1n.rhythmcraft.config.RhythmCraftConfig;
 import com.hs1n.rhythmcraft.core.HitRating;
 import com.hs1n.rhythmcraft.core.RhythmFeatureType;
@@ -63,7 +64,7 @@ public final class ForgingFeature {
         EnchantmentMergeAnalyzer.MergeAnalysis mergeAnalysis = AnvilGuard.inspect(input0, input1, result);
         if (mergeAnalysis.hasLoss()) {
             Component warning = mergeAnalysis.bannerWarning();
-            player.sendOverlayMessage(warning);
+            RhythmCompat.sendOverlay(player, warning);
             player.sendSystemMessage(warning);
         }
 
@@ -321,7 +322,7 @@ public final class ForgingFeature {
     private static void giveOrDrop(ServerPlayer player, ItemStack stack) {
         if (stack == null || stack.isEmpty()) return;
         if (!player.getInventory().add(stack)) {
-            player.drop(stack, false);
+            RhythmCompat.dropItem(player, stack);
         }
     }
 }

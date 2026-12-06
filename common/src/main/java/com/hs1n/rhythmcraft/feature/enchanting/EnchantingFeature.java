@@ -1,11 +1,11 @@
 package com.hs1n.rhythmcraft.feature.enchanting;
 
+import com.hs1n.rhythmcraft.compat.RhythmCompat;
 import com.hs1n.rhythmcraft.config.RhythmCraftConfig;
 import com.hs1n.rhythmcraft.core.HitRating;
 import com.hs1n.rhythmcraft.core.RhythmFeatureType;
 import com.hs1n.rhythmcraft.core.RhythmSessionHub;
 import com.hs1n.rhythmcraft.mixin.EnchantmentMenuAccessor;
-import net.minecraft.advancements.triggers.CriteriaTriggers;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
 import net.minecraft.core.HolderLookup;
@@ -105,7 +105,7 @@ public final class EnchantingFeature {
                             String wipedNames = formatExistingEnchantments(wiped);
                             EnchantmentHelper.setEnchantments(wiped, ItemEnchantments.EMPTY);
                             sp.onEnchantmentPerformed(wiped, slotCost);
-                            tableLevel.playSound(null, tablePos, SoundEvents.ITEM_BREAK.value(), SoundSource.BLOCKS, 0.8f, 0.7f);
+                            tableLevel.playSound(null, tablePos, RhythmCompat.itemBreakSound(), SoundSource.BLOCKS, 0.8f, 0.7f);
                             giveOrDrop(sp, wiped);
                             String msg = wipedNames.isEmpty()
                                     ? Component.translatable("rhythmcraft.enchanting.result.full_fail_none",
@@ -120,11 +120,11 @@ public final class EnchantingFeature {
                             ItemStack result = heldItem.is(Items.BOOK) ? heldItem.transmuteCopy(Items.ENCHANTED_BOOK) : heldItem.copy();
                             List<EnchantmentInstance> basicOnly = selectBasicOnly(guaranteedClue, snapshotEnchants);
                             for (EnchantmentInstance inst : basicOnly) {
-                                result.enchant(inst.enchantment(), inst.level());
+                                result.enchant(RhythmCompat.enchantmentHolder(inst), RhythmCompat.enchantmentLevel(inst));
                             }
                             sp.onEnchantmentPerformed(result, slotCost);
                             sp.awardStat(Stats.ENCHANT_ITEM);
-                            CriteriaTriggers.ENCHANTED_ITEM.trigger(sp, result, slotCost);
+                            RhythmCompat.triggerEnchantedItem(sp, result, slotCost);
                             tableLevel.playSound(null, tablePos, SoundEvents.ENCHANTMENT_TABLE_USE, SoundSource.BLOCKS, 0.85f, 0.75f);
                             giveOrDrop(sp, result);
                             String appliedName = formatEnchantInstances(basicOnly);
@@ -146,16 +146,18 @@ public final class EnchantingFeature {
                             int boostIdx = -1;
                             for (int i = 0; i < finalEnchants.size(); i++) {
                                 EnchantmentInstance inst = finalEnchants.get(i);
-                                int vanillaMax = inst.enchantment().value().getMaxLevel();
+                                int vanillaMax = RhythmCompat.enchantmentHolder(inst).value().getMaxLevel();
                                 int cap = cfg.allowOvercapEnchantments ? Math.max(vanillaMax, overcap) : vanillaMax;
-                                if (inst.level() < cap) {
+                                if (RhythmCompat.enchantmentLevel(inst) < cap) {
                                     boostIdx = i;
                                     break;
                                 }
                             }
                             if (boostIdx >= 0) {
                                 EnchantmentInstance old = finalEnchants.get(boostIdx);
-                                finalEnchants.set(boostIdx, new EnchantmentInstance(old.enchantment(), old.level() + 1));
+                                finalEnchants.set(boostIdx, new EnchantmentInstance(
+                                        RhythmCompat.enchantmentHolder(old),
+                                        RhythmCompat.enchantmentLevel(old) + 1));
                                 boosted = true;
                             } else {
                                 Holder<Enchantment> extraHolder = pickCompatibleBonus(tableLevel, heldItem, finalEnchants);
@@ -171,7 +173,7 @@ public final class EnchantingFeature {
                         }
 
                         for (EnchantmentInstance inst : finalEnchants) {
-                            result.enchant(inst.enchantment(), inst.level());
+                            result.enchant(RhythmCompat.enchantmentHolder(inst), RhythmCompat.enchantmentLevel(inst));
                         }
 
                         int levelSpent = slotCost;
@@ -184,7 +186,7 @@ public final class EnchantingFeature {
 
                         sp.onEnchantmentPerformed(result, levelSpent);
                         sp.awardStat(Stats.ENCHANT_ITEM);
-                        CriteriaTriggers.ENCHANTED_ITEM.trigger(sp, result, slotCost);
+                        RhythmCompat.triggerEnchantedItem(sp, result, slotCost);
                         tableLevel.playSound(null, tablePos, SoundEvents.ENCHANTMENT_TABLE_USE, SoundSource.BLOCKS, 1.0f, tableLevel.getRandom().nextFloat() * 0.1f + 0.9f);
                         giveOrDrop(sp, result);
 
@@ -248,9 +250,7 @@ public final class EnchantingFeature {
             int clueLevel
     ) {
         if (clueId >= 0 && clueLevel > 0) {
-            IdMap<Holder<Enchantment>> idMap = level.registryAccess()
-                    .lookupOrThrow(Registries.ENCHANTMENT)
-                    .asHolderIdMap();
+            IdMap<Holder<Enchantment>> idMap = RhythmCompat.enchantmentHolderIdMap(level.registryAccess());
             Holder<Enchantment> holder = idMap.byId(clueId);
             if (holder != null) {
                 return new EnchantmentInstance(holder, clueLevel);
@@ -281,7 +281,7 @@ public final class EnchantingFeature {
         StringBuilder sb = new StringBuilder();
         for (EnchantmentInstance inst : list) {
             if (!sb.isEmpty()) sb.append(", ");
-            sb.append(Enchantment.getFullname(inst.enchantment(), inst.level()).getString());
+            sb.append(Enchantment.getFullname(RhythmCompat.enchantmentHolder(inst), RhythmCompat.enchantmentLevel(inst)).getString());
         }
         return sb.toString();
     }
@@ -307,8 +307,8 @@ public final class EnchantingFeature {
         lookup.listElements().forEach(holder -> {
             if (holder.is(EnchantmentTags.CURSE)) return;
             for (EnchantmentInstance inst : existing) {
-                if (inst.enchantment().equals(holder)) return;
-                if (!Enchantment.areCompatible(inst.enchantment(), holder)) return;
+                if (RhythmCompat.enchantmentHolder(inst).equals(holder)) return;
+                if (!Enchantment.areCompatible(RhythmCompat.enchantmentHolder(inst), holder)) return;
             }
             if (isBook) {
                 if (!holder.is(EnchantmentTags.IN_ENCHANTING_TABLE)) return;
@@ -340,7 +340,7 @@ public final class EnchantingFeature {
     private static void giveOrDrop(ServerPlayer player, ItemStack stack) {
         if (stack == null || stack.isEmpty()) return;
         if (!player.getInventory().add(stack)) {
-            player.drop(stack, false);
+            RhythmCompat.dropItem(player, stack);
         }
     }
 }

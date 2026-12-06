@@ -1,6 +1,7 @@
 package com.hs1n.rhythmcraft.core.pulse;
 
 import com.hs1n.heynightlib.client.HudDrawHelper;
+import com.hs1n.rhythmcraft.compat.RhythmCanvas;
 import com.hs1n.rhythmcraft.core.HitRating;
 import com.hs1n.rhythmcraft.core.RhythmPattern;
 import com.hs1n.rhythmcraft.core.RhythmScreenBase;
@@ -8,9 +9,6 @@ import com.hs1n.rhythmcraft.core.RhythmSoundPlayer;
 import com.hs1n.rhythmcraft.network.RhythmPayloads;
 import com.mojang.blaze3d.platform.InputConstants;
 import net.minecraft.ChatFormatting;
-import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.input.KeyEvent;
-import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
 
 import java.util.ArrayList;
@@ -197,7 +195,7 @@ public final class PulseScreen extends RhythmScreenBase {
     }
 
     @Override
-    protected void renderGameplay(GuiGraphicsExtractor g, int mouseX, int mouseY) {
+    protected void renderGameplay(RhythmCanvas g, int mouseX, int mouseY) {
         int centerX = this.width / 2;
         int centerY = this.height / 2 + 6;
         int totalMs = totalElapsedMs();
@@ -207,9 +205,9 @@ public final class PulseScreen extends RhythmScreenBase {
         int hudW = Math.clamp(this.width - 28, 176, 272);
         int hudX = centerX - hudW / 2;
         int hudY = 8;
-        HudDrawHelper.drawPanel(g, hudX, hudY, hudW, 34, 0xB80B0E16, (accentColor & 0x00FFFFFF) | 0xCC000000);
+        g.drawPanel(hudX, hudY, hudW, 34, 0xB80B0E16, (accentColor & 0x00FFFFFF) | 0xCC000000);
         float progress = inCountdown ? 0.0f : (float) elapsedMs / Math.max(1, chart.totalDurationMs());
-        HudDrawHelper.drawProgressBar(g, hudX + 4, hudY + 14, hudW - 8, 3, progress, 0xAA1F2433, accentColor);
+        g.drawProgressBar(hudX + 4, hudY + 14, hudW - 8, 3, progress, 0xAA1F2433, accentColor);
 
         double bpm = Math.max(40.0, startPayload.patternParams().bpm());
         if (!inCountdown && chart.tempoShiftTimeMs() > 0 && elapsedMs >= chart.tempoShiftTimeMs()) {
@@ -225,23 +223,23 @@ public final class PulseScreen extends RhythmScreenBase {
         int corePulse = Math.round(heartStrength * 8.0f);
         int ringPulse = Math.round(heartStrength * 3.0f);
 
-        HudDrawHelper.fillCircle(g, centerX, centerY, TARGET_RADIUS + 4 + ringPulse, 0x990A0D14);
+        g.fillCircle(centerX, centerY, TARGET_RADIUS + 4 + ringPulse, 0x990A0D14);
         int ringCol = totalMs < coreFlashUntilMs ? coreFlashColor : accentColor;
         int heartGlowCol = totalMs < coreFlashUntilMs ? coreFlashColor : 0xFFFF4D6D;
         if (heartStrength > 0.15f) {
-            HudDrawHelper.drawCircleOutline(g, centerX, centerY, TARGET_RADIUS + 3 + ringPulse, 2,
+            g.drawCircleOutline(centerX, centerY, TARGET_RADIUS + 3 + ringPulse, 2,
                     HudDrawHelper.withAlpha(heartGlowCol, heartStrength * 0.55f));
         }
-        HudDrawHelper.drawCircleOutline(g, centerX, centerY, TARGET_RADIUS + ringPulse / 2, 3, ringCol);
-        HudDrawHelper.drawCircleOutline(g, centerX, centerY, TARGET_RADIUS - 6, 1, HudDrawHelper.withAlpha(ringCol, 0.35f));
-        HudDrawHelper.fillCircle(g, centerX, centerY, 9 + corePulse,
+        g.drawCircleOutline(centerX, centerY, TARGET_RADIUS + ringPulse / 2, 3, ringCol);
+        g.drawCircleOutline(centerX, centerY, TARGET_RADIUS - 6, 1, HudDrawHelper.withAlpha(ringCol, 0.35f));
+        g.fillCircle(centerX, centerY, 9 + corePulse,
                 HudDrawHelper.withAlpha(heartStrength > 0.35f ? heartGlowCol : ringCol, 0.45f + heartStrength * 0.42f));
-        HudDrawHelper.fillCircle(g, centerX, centerY, 4 + (heartStrength > 0.55f ? 1 : 0), 0xEEFFFFFF);
+        g.fillCircle(centerX, centerY, 4 + (heartStrength > 0.55f ? 1 : 0), 0xEEFFFFFF);
 
         for (Shockwave w : waves) {
             float p = (float) (totalMs - w.createdMs()) / 380.0f;
             int r = TARGET_RADIUS + Math.round(p * 36.0f);
-            HudDrawHelper.drawCircleOutline(g, centerX, centerY, r, 2, HudDrawHelper.withAlpha(w.color(), (1.0f - p) * (1.0f - p) * 0.92f));
+            g.drawCircleOutline(centerX, centerY, r, 2, HudDrawHelper.withAlpha(w.color(), (1.0f - p) * (1.0f - p) * 0.92f));
         }
 
         if (!inCountdown) {
@@ -270,13 +268,13 @@ public final class PulseScreen extends RhythmScreenBase {
                     col = HudDrawHelper.withAlpha(b.syncopated() ? 0xFFFFD700 : accentColor, 0.30f + u * 0.68f);
                     thick = 2;
                 }
-                HudDrawHelper.drawCircleOutline(g, centerX, centerY, r, thick, col);
+                g.drawCircleOutline(centerX, centerY, r, thick, col);
             }
         }
 
         if (inCountdown) {
             int secLeft = Math.max(1, (int) Math.ceil((countdownMs - totalMs) / 1000.0));
-            HudDrawHelper.drawPanel(g, centerX - 40, centerY - 34, 80, 68, 0xE00D1018, accentColor);
+            g.drawPanel(centerX - 40, centerY - 34, 80, 68, 0xE00D1018, accentColor);
             drawBigNumber(g, secLeft, centerX, centerY - 24, accentColor);
         }
 
@@ -351,32 +349,32 @@ public final class PulseScreen extends RhythmScreenBase {
     }
 
     @Override
-    public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
-        if (phase == Phase.PLAYING && event.button() == 0) {
+    protected boolean onRhythmMouseClicked(double mouseX, double mouseY, int button) {
+        if (phase == Phase.PLAYING && button == 0) {
             triggerPulse();
             return true;
         }
-        return super.mouseClicked(event, doubleClick);
+        return super.onRhythmMouseClicked(mouseX, mouseY, button);
     }
 
     @Override
-    public boolean keyPressed(KeyEvent event) {
-        if (phase == Phase.PLAYING && event.key() == InputConstants.KEY_SPACE) {
+    protected boolean onRhythmKeyPressed(int keyCode, int scanCode, int modifiers) {
+        if (phase == Phase.PLAYING && keyCode == InputConstants.KEY_SPACE) {
             if (!spaceDown) {
                 spaceDown = true;
                 triggerPulse();
             }
             return true;
         }
-        return super.keyPressed(event);
+        return super.onRhythmKeyPressed(keyCode, scanCode, modifiers);
     }
 
     @Override
-    public boolean keyReleased(KeyEvent event) {
-        if (event.key() == InputConstants.KEY_SPACE) {
+    protected boolean onRhythmKeyReleased(int keyCode, int scanCode, int modifiers) {
+        if (keyCode == InputConstants.KEY_SPACE) {
             spaceDown = false;
             return true;
         }
-        return super.keyReleased(event);
+        return super.onRhythmKeyReleased(keyCode, scanCode, modifiers);
     }
 }

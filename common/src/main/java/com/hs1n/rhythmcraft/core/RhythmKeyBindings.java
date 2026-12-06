@@ -1,12 +1,11 @@
 package com.hs1n.rhythmcraft.core;
 
 import com.hs1n.rhythmcraft.Rhythmcraft;
+import com.hs1n.rhythmcraft.compat.RhythmClientCompat;
 import com.hs1n.rhythmcraft.config.RhythmCraftConfig;
 import com.mojang.blaze3d.platform.InputConstants;
 import dev.architectury.registry.client.keymappings.KeyMappingRegistry;
 import net.minecraft.client.KeyMapping;
-import net.minecraft.client.input.KeyEvent;
-import net.minecraft.resources.Identifier;
 
 public final class RhythmKeyBindings {
     private static final String[] DUEL_DIR_IDS = {"left", "up", "down", "right"};
@@ -23,24 +22,21 @@ public final class RhythmKeyBindings {
         if (registered) return;
         registered = true;
 
-        KeyMapping.Category category = KeyMapping.Category.register(
-                Identifier.fromNamespaceAndPath(Rhythmcraft.MOD_ID, "rhythm"));
-
         int[] pianoDefaults = {InputConstants.KEY_D, InputConstants.KEY_F, InputConstants.KEY_J, InputConstants.KEY_K};
         laneKeys = new KeyMapping[pianoDefaults.length];
         for (int i = 0; i < pianoDefaults.length; i++) {
-            laneKeys[i] = new KeyMapping("key." + Rhythmcraft.MOD_ID + ".lane_" + (i + 1), pianoDefaults[i], category);
+            laneKeys[i] = RhythmClientCompat.createKeyMapping("key." + Rhythmcraft.MOD_ID + ".lane_" + (i + 1), pianoDefaults[i]);
             KeyMappingRegistry.register(laneKeys[i]);
         }
 
         int[] duelDefaults = {InputConstants.KEY_LEFT, InputConstants.KEY_UP, InputConstants.KEY_DOWN, InputConstants.KEY_RIGHT};
         duelKeys = new KeyMapping[duelDefaults.length];
         for (int i = 0; i < duelDefaults.length; i++) {
-            duelKeys[i] = new KeyMapping("key." + Rhythmcraft.MOD_ID + ".duel_" + DUEL_DIR_IDS[i], duelDefaults[i], category);
+            duelKeys[i] = RhythmClientCompat.createKeyMapping("key." + Rhythmcraft.MOD_ID + ".duel_" + DUEL_DIR_IDS[i], duelDefaults[i]);
             KeyMappingRegistry.register(duelKeys[i]);
         }
 
-        openConfigKey = new KeyMapping("key." + Rhythmcraft.MOD_ID + ".open_config", InputConstants.KEY_O, category);
+        openConfigKey = RhythmClientCompat.createKeyMapping("key." + Rhythmcraft.MOD_ID + ".open_config", InputConstants.KEY_O);
         KeyMappingRegistry.register(openConfigKey);
     }
 
@@ -64,14 +60,13 @@ public final class RhythmKeyBindings {
         return InputConstants.UNKNOWN;
     }
 
-    public static int resolveLane(KeyEvent event, int laneCount) {
+    public static int resolveLane(int keyCode, int scanCode, int modifiers, int laneCount) {
         if (laneKeys != null) {
             int check = Math.min(laneCount, laneKeys.length);
             for (int i = 0; i < check; i++) {
-                if (laneKeys[i] != null && laneKeys[i].matches(event)) return i;
+                if (laneKeys[i] != null && RhythmClientCompat.keyMatches(laneKeys[i], keyCode, scanCode, modifiers)) return i;
             }
         }
-        int keyCode = event.key();
         RhythmCraftConfig.FishingConfig cfg = RhythmCraftConfig.get().fishing;
         int start = laneKeys != null ? laneKeys.length : 0;
         for (int i = start; i < laneCount; i++) {
@@ -80,15 +75,16 @@ public final class RhythmKeyBindings {
         return -1;
     }
 
-    public static int resolveDuelDirection(KeyEvent event) {
+    public static int resolveDuelDirection(int keyCode, int scanCode, int modifiers) {
         if (duelKeys != null) {
             for (int i = 0; i < RhythmPattern.DUEL_DIRS; i++) {
-                if (duelKeys[i] != null && !duelKeys[i].isUnbound() && duelKeys[i].matches(event)) {
+                if (duelKeys[i] != null && !duelKeys[i].isUnbound()
+                        && RhythmClientCompat.keyMatches(duelKeys[i], keyCode, scanCode, modifiers)) {
                     return i;
                 }
             }
         }
-        InputConstants.Key pressed = InputConstants.getKey(event);
+        InputConstants.Key pressed = RhythmClientCompat.getInputKey(keyCode, scanCode, modifiers);
         RhythmCraftConfig.DuelSettings duel = RhythmCraftConfig.get().fishing.duel;
         for (int i = 0; i < RhythmPattern.DUEL_DIRS; i++) {
             if (duelKeys != null && duelKeys[i] != null && !duelKeys[i].isUnbound() && !duelKeys[i].isDefault()) {
@@ -105,7 +101,7 @@ public final class RhythmKeyBindings {
             return laneKeys[lane].getTranslatedKeyMessage().getString().toUpperCase();
         }
         int code = RhythmCraftConfig.get().fishing.laneKeyCode(lane);
-        return InputConstants.Type.KEYSYM.getOrCreate(code).getDisplayName().getString().toUpperCase();
+        return RhythmClientCompat.keyDisplayName(code);
     }
 
     public static String duelBadge(int dir) {

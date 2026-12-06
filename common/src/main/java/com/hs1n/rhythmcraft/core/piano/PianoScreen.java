@@ -1,6 +1,6 @@
 package com.hs1n.rhythmcraft.core.piano;
 
-import com.hs1n.heynightlib.client.HudDrawHelper;
+import com.hs1n.rhythmcraft.compat.RhythmCanvas;
 import com.hs1n.rhythmcraft.core.HitRating;
 import com.hs1n.rhythmcraft.core.RhythmKeyBindings;
 import com.hs1n.rhythmcraft.core.RhythmPattern;
@@ -8,8 +8,6 @@ import com.hs1n.rhythmcraft.core.RhythmScreenBase;
 import com.hs1n.rhythmcraft.core.RhythmSoundPlayer;
 import com.hs1n.rhythmcraft.network.RhythmPayloads;
 import net.minecraft.ChatFormatting;
-import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.input.KeyEvent;
 import net.minecraft.network.chat.Component;
 
 import java.util.ArrayList;
@@ -177,7 +175,7 @@ public final class PianoScreen extends RhythmScreenBase {
     }
 
     @Override
-    protected void renderGameplay(GuiGraphicsExtractor g, int mouseX, int mouseY) {
+    protected void renderGameplay(RhythmCanvas g, int mouseX, int mouseY) {
         int totalMs = totalElapsedMs();
         int elapsedMs = totalMs - countdownMs;
         boolean inCountdown = phase == Phase.PLAYING && elapsedMs < 0;
@@ -190,10 +188,10 @@ public final class PianoScreen extends RhythmScreenBase {
         int playTopY = boardY + HEADER_H;
         int hitLineY = boardY + BOARD_H - HIT_LINE_OFFSET;
 
-        HudDrawHelper.drawPanel(g, boardX, boardY, boardW, BOARD_H, 0xCC0D0E13, accentColor);
+        g.drawPanel(boardX, boardY, boardW, BOARD_H, 0xCC0D0E13, accentColor);
 
         float progress = inCountdown ? 0.0f : (float) elapsedMs / Math.max(1, chart.totalDurationMs());
-        HudDrawHelper.drawProgressBar(g, boardX + 2, boardY + 2, boardW - 4, 3, progress, 0xFF1F2330, accentColor);
+        g.drawProgressBar(boardX + 2, boardY + 2, boardW - 4, 3, progress, 0xFF1F2330, accentColor);
 
         for (int lane = 0; lane < laneCount; lane++) {
             int lx = lanesX + lane * LANE_W;
@@ -237,7 +235,7 @@ public final class PianoScreen extends RhythmScreenBase {
             int secLeft = Math.max(1, (int) Math.ceil((countdownMs - totalMs) / 1000.0));
             int boxX = boardX + (boardW - 78) / 2;
             int boxY = playTopY + (hitLineY - playTopY - 68) / 2 - 4;
-            HudDrawHelper.drawPanel(g, boxX, boxY, 78, 68, 0xDD10131C, accentColor);
+            g.drawPanel(boxX, boxY, 78, 68, 0xDD10131C, accentColor);
             drawBigNumber(g, secLeft, boardX + boardW / 2, boxY + 11, accentColor);
         }
 
@@ -247,7 +245,7 @@ public final class PianoScreen extends RhythmScreenBase {
         int sideY = boardY + 18;
         boolean drawSide = sideX + sideW < this.width - 4;
         if (drawSide) {
-            HudDrawHelper.drawPanel(g, sideX, sideY, sideW, sideH, 0xCC0D0E13, 0xFF3E4454);
+            g.drawPanel(sideX, sideY, sideW, sideH, 0xCC0D0E13, 0xFF3E4454);
         }
 
         // Left free area for popups (MISS / GOOD / PERFECT / CHORD xN) so falling notes are never obscured
@@ -262,7 +260,7 @@ public final class PianoScreen extends RhythmScreenBase {
         if (hasLeftZone && !inCountdown
                 && (nowWall < judgeUntilMs || nowWall < tempoBannerUntilMs || nowWall < goBannerUntilMs
                 || perfectStreak >= RhythmSoundPlayer.PERFECT_CHORD_MIN_STREAK)) {
-            HudDrawHelper.drawPanel(g, leftZoneX, hitLineY - 32, leftZoneW, 66, 0xAA0D0E13, 0xFF3E4454);
+            g.drawPanel(leftZoneX, hitLineY - 32, leftZoneW, 66, 0xAA0D0E13, 0xFF3E4454);
         }
 
         g.nextStratum();
@@ -323,7 +321,7 @@ public final class PianoScreen extends RhythmScreenBase {
         }
     }
 
-    private static void drawNoteBubble(GuiGraphicsExtractor g, int cx, int cy, int lane, boolean syncopated) {
+    private static void drawNoteBubble(RhythmCanvas g, int cx, int cy, int lane, boolean syncopated) {
         int idx = lane % LANE_MAIN.length;
         int outline = syncopated ? 0xFFFFD700 : LANE_OUTLINE[idx];
         int main = LANE_MAIN[idx];
@@ -349,9 +347,9 @@ public final class PianoScreen extends RhythmScreenBase {
     }
 
     @Override
-    public boolean keyPressed(KeyEvent event) {
+    protected boolean onRhythmKeyPressed(int keyCode, int scanCode, int modifiers) {
         if (phase == Phase.PLAYING) {
-            int lane = RhythmKeyBindings.resolveLane(event, laneCount);
+            int lane = RhythmKeyBindings.resolveLane(keyCode, scanCode, modifiers, laneCount);
             if (lane >= 0) {
                 if (!laneKeyDown[lane]) {
                     laneKeyDown[lane] = true;
@@ -360,16 +358,16 @@ public final class PianoScreen extends RhythmScreenBase {
                 return true;
             }
         }
-        return super.keyPressed(event);
+        return super.onRhythmKeyPressed(keyCode, scanCode, modifiers);
     }
 
     @Override
-    public boolean keyReleased(KeyEvent event) {
-        int lane = RhythmKeyBindings.resolveLane(event, laneCount);
+    protected boolean onRhythmKeyReleased(int keyCode, int scanCode, int modifiers) {
+        int lane = RhythmKeyBindings.resolveLane(keyCode, scanCode, modifiers, laneCount);
         if (lane >= 0 && lane < laneKeyDown.length) {
             laneKeyDown[lane] = false;
             return true;
         }
-        return super.keyReleased(event);
+        return super.onRhythmKeyReleased(keyCode, scanCode, modifiers);
     }
 }

@@ -1,8 +1,5 @@
 package com.hs1n.rhythmcraft.feature.fishing;
 
-import com.hs1n.rhythmcraft.Rhythmcraft;
-import net.minecraft.resources.Identifier;
-
 import java.util.Locale;
 
 /**
@@ -16,42 +13,42 @@ public enum FishingCatchPreview {
             "FISH",
             "rhythmcraft.fishing.preview.fish_salmon",
             0xFFFF8A7A,
-            Identifier.fromNamespaceAndPath(Rhythmcraft.MOD_ID, "textures/gui/fishing_fish_salmon.png")
+            "textures/gui/fishing_fish_salmon.png"
     ),
     FISH_TROUT(
             "fish_trout",
             "FISH",
             "rhythmcraft.fishing.preview.fish_trout",
             0xFF55E2E9,
-            Identifier.fromNamespaceAndPath(Rhythmcraft.MOD_ID, "textures/gui/fishing_fish_trout.png")
+            "textures/gui/fishing_fish_trout.png"
     ),
     TREASURE(
             "treasure",
             "TREASURE",
             "rhythmcraft.fishing.preview.treasure",
             0xFFFFD700,
-            Identifier.fromNamespaceAndPath(Rhythmcraft.MOD_ID, "textures/gui/fishing_treasure.png")
+            "textures/gui/fishing_treasure.png"
     ),
     JUNK(
             "junk",
             "JUNK",
             "rhythmcraft.fishing.preview.junk",
             0xFFB0B8C8,
-            Identifier.fromNamespaceAndPath(Rhythmcraft.MOD_ID, "textures/gui/fishing_junk_bone.png")
+            "textures/gui/fishing_junk_bone.png"
     );
 
     private final String id;
     private final String category;
     private final String translationKey;
     private final int accentColor;
-    private final Identifier textureId;
+    private final String texturePath;
 
-    FishingCatchPreview(String id, String category, String translationKey, int accentColor, Identifier textureId) {
+    FishingCatchPreview(String id, String category, String translationKey, int accentColor, String texturePath) {
         this.id = id;
         this.category = category;
         this.translationKey = translationKey;
         this.accentColor = accentColor;
-        this.textureId = textureId;
+        this.texturePath = texturePath;
     }
 
     public String id() {
@@ -70,12 +67,12 @@ public enum FishingCatchPreview {
         return accentColor;
     }
 
-    public Identifier textureId() {
-        return textureId;
+    public String texturePath() {
+        return texturePath;
     }
 
     public boolean hasPreview() {
-        return this != NONE && textureId != null;
+        return this != NONE && texturePath != null;
     }
 
     public static FishingCatchPreview fromId(String id) {

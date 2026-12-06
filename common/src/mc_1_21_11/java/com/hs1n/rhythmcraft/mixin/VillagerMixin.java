@@ -15,13 +15,13 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 public abstract class VillagerMixin {
     @Inject(method = "updateSpecialPrices", at = @At("TAIL"))
     private void rhythmcraft$applyCustomTradePricing(Player player, CallbackInfo ci) {
-        TradingFeature.applyCustomPricing((Villager) (Object) this, player);
+        TradingFeature.applyCustomPricing((Entity) (Object) this, player);
     }
 
     @Inject(method = "onReputationEventFrom", at = @At("TAIL"))
     private void rhythmcraft$onZombieVillagerCured(ReputationEventType type, Entity entity, CallbackInfo ci) {
         if (type == ReputationEventType.ZOMBIE_VILLAGER_CURED && entity instanceof ServerPlayer sp) {
-            TradingFeature.onVillagerCured((Villager) (Object) this, sp);
+            TradingFeature.onVillagerCured((Entity) (Object) this, sp);
         }
     }
 }

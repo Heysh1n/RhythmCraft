@@ -1,5 +1,6 @@
 package com.hs1n.rhythmcraft.feature.smelting;
 
+import com.hs1n.rhythmcraft.compat.RhythmCompat;
 import com.hs1n.rhythmcraft.config.RhythmCraftConfig;
 import com.hs1n.rhythmcraft.core.HitRating;
 import com.hs1n.rhythmcraft.core.RhythmFeatureType;
@@ -43,7 +44,7 @@ public final class SmeltingFeature {
                     @Override
                     public RhythmSessionHub.OutcomeDetail onComplete(ServerPlayer sp, HitRating.EvalResult eval) {
                         ItemStack output = smelted.copy();
-                        output.onCraftedBy(sp, output.getCount());
+                        RhythmCompat.onCraftedBy(output, sp, output.getCount());
                         giveOrDrop(sp, output);
 
                         if (container instanceof AbstractFurnaceBlockEntity furnace) {
@@ -112,7 +113,7 @@ public final class SmeltingFeature {
     private static void giveOrDrop(ServerPlayer player, ItemStack stack) {
         if (stack == null || stack.isEmpty()) return;
         if (!player.getInventory().add(stack)) {
-            player.drop(stack, false);
+            RhythmCompat.dropItem(player, stack);
         }
     }
 }

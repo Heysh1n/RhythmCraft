@@ -1,5 +1,6 @@
 package com.hs1n.rhythmcraft.network;
 
+import com.hs1n.rhythmcraft.compat.RhythmCompat;
 import com.hs1n.rhythmcraft.core.HitRating;
 import com.hs1n.rhythmcraft.core.RhythmSessionHub;
 import dev.architectury.networking.NetworkManager;
@@ -13,7 +14,7 @@ public final class RhythmNetworking {
     private RhythmNetworking() {}
 
     public static void registerCommon() {
-        NetworkManager.registerC2S(
+        RhythmCompat.registerC2S(
                 RhythmPayloads.FinishSessionPayload.TYPE,
                 RhythmPayloads.FinishSessionPayload.STREAM_CODEC,
                 (payload, ctx) -> ctx.queue(() -> {
@@ -22,7 +23,7 @@ public final class RhythmNetworking {
                     }
                 })
         );
-        NetworkManager.registerC2S(
+        RhythmCompat.registerC2S(
                 RhythmPayloads.ClientAbortPayload.TYPE,
                 RhythmPayloads.ClientAbortPayload.STREAM_CODEC,
                 (payload, ctx) -> ctx.queue(() -> {

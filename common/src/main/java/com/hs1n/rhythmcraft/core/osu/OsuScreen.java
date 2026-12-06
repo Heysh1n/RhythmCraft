@@ -1,6 +1,8 @@
 package com.hs1n.rhythmcraft.core.osu;
 
 import com.hs1n.heynightlib.client.HudDrawHelper;
+import com.hs1n.rhythmcraft.compat.RhythmCanvas;
+import com.hs1n.rhythmcraft.compat.RhythmClientCompat;
 import com.hs1n.rhythmcraft.config.RhythmCraftConfig;
 import com.hs1n.rhythmcraft.core.RhythmKeyBindings;
 import com.hs1n.rhythmcraft.core.RhythmPattern;
@@ -10,11 +12,7 @@ import com.hs1n.rhythmcraft.network.RhythmPayloads;
 import com.mojang.blaze3d.platform.InputConstants;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.input.KeyEvent;
-import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
-import org.lwjgl.glfw.GLFW;
 
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -34,10 +32,6 @@ public final class OsuScreen extends RhythmScreenBase {
     private final boolean allowPianoKeys;
     private final Set<InputConstants.Key> heldKeys = new HashSet<>();
 
-    private final double[] glfwCurX = new double[1];
-    private final double[] glfwCurY = new double[1];
-    private final int[] glfwWinW = new int[1];
-    private final int[] glfwWinH = new int[1];
     private double cursorX = -1000.0;
     private double cursorY = -1000.0;
     private boolean centeredOnce;
@@ -64,12 +58,7 @@ public final class OsuScreen extends RhythmScreenBase {
     private void centerCursor() {
         try {
             Minecraft mc = Minecraft.getInstance();
-            if (mc == null || !mc.isWindowActive() || mc.getWindow() == null) return;
-            long handle = mc.getWindow().handle();
-            if (handle == 0L) return;
-            GLFW.glfwGetWindowSize(handle, glfwWinW, glfwWinH);
-            if (glfwWinW[0] > 6 && glfwWinH[0] > 6) {
-                GLFW.glfwSetCursorPos(handle, glfwWinW[0] / 2.0, glfwWinH[0] / 2.0);
+            if (RhythmClientCompat.centerCursor(mc)) {
                 cursorX = this.width / 2.0;
                 cursorY = this.height / 2.0;
             }
@@ -80,18 +69,7 @@ public final class OsuScreen extends RhythmScreenBase {
     private void clampCursor() {
         if (phase != Phase.PLAYING || controller.finished) return;
         try {
-            Minecraft mc = Minecraft.getInstance();
-            if (mc == null || !mc.isWindowActive() || mc.isPaused() || mc.getWindow() == null) return;
-            long handle = mc.getWindow().handle();
-            if (handle == 0L) return;
-            GLFW.glfwGetWindowSize(handle, glfwWinW, glfwWinH);
-            if (glfwWinW[0] <= 6 || glfwWinH[0] <= 6) return;
-            GLFW.glfwGetCursorPos(handle, glfwCurX, glfwCurY);
-            double cx = Math.clamp(glfwCurX[0], 2.0, glfwWinW[0] - 3.0);
-            double cy = Math.clamp(glfwCurY[0], 2.0, glfwWinH[0] - 3.0);
-            if (cx != glfwCurX[0] || cy != glfwCurY[0]) {
-                GLFW.glfwSetCursorPos(handle, cx, cy);
-            }
+            RhythmClientCompat.clampCursor(Minecraft.getInstance());
         } catch (Throwable ignored) {
         }
     }
@@ -114,7 +92,7 @@ public final class OsuScreen extends RhythmScreenBase {
     }
 
     @Override
-    protected void renderGameplay(GuiGraphicsExtractor g, int mouseX, int mouseY) {
+    protected void renderGameplay(RhythmCanvas g, int mouseX, int mouseY) {
         cursorX = mouseX;
         cursorY = mouseY;
         clampCursor();
@@ -156,7 +134,7 @@ public final class OsuScreen extends RhythmScreenBase {
             int age = totalMs - burst.createdMs();
             if (age < 0 || age > OsuController.BURST_MS) continue;
             float p = (float) age / OsuController.BURST_MS;
-            HudDrawHelper.drawCircleOutline(g, burst.x(), burst.y(), radius + Math.round(p * 16.0f), 2,
+            g.drawCircleOutline(burst.x(), burst.y(), radius + Math.round(p * 16.0f), 2,
                     HudDrawHelper.withAlpha(burst.color(), (1.0f - p) * (1.0f - p) * 0.85f));
         }
 
@@ -167,13 +145,13 @@ public final class OsuScreen extends RhythmScreenBase {
         int hudW = Math.clamp(this.width - 24, 160, 276);
         int hudX = centerX - hudW / 2;
         int hudY = 6;
-        HudDrawHelper.drawPanel(g, hudX, hudY, hudW, 34, 0xA80B0E16, (accentColor & 0x00FFFFFF) | 0xCC000000);
+        g.drawPanel(hudX, hudY, hudW, 34, 0xA80B0E16, (accentColor & 0x00FFFFFF) | 0xCC000000);
         float progress = inCountdown ? 0.0f : (float) elapsedMs / Math.max(1, chart.totalDurationMs());
-        HudDrawHelper.drawProgressBar(g, hudX + 4, hudY + 14, hudW - 8, 3, progress, 0xAA1F2433, accentColor);
+        g.drawProgressBar(hudX + 4, hudY + 14, hudW - 8, 3, progress, 0xAA1F2433, accentColor);
 
         if (inCountdown) {
             int secLeft = Math.max(1, (int) Math.ceil((countdownMs - totalMs) / 1000.0));
-            HudDrawHelper.drawPanel(g, centerX - 40, centerY - 34, 80, 68, 0xD80D1018, accentColor);
+            g.drawPanel(centerX - 40, centerY - 34, 80, 68, 0xD80D1018, accentColor);
             drawBigNumber(g, secLeft, centerX, centerY - 24, accentColor);
         }
 
@@ -248,27 +226,27 @@ public final class OsuScreen extends RhythmScreenBase {
         }
     }
 
-    private static void drawCircle(GuiGraphicsExtractor g, VisibleCircle vc, int radius) {
+    private static void drawCircle(RhythmCanvas g, VisibleCircle vc, int radius) {
         int groupIdx = Math.floorMod(vc.circle().comboGroup(), GROUP_MAIN.length);
         int main = GROUP_MAIN[groupIdx];
         int inner = GROUP_INNER[groupIdx];
         float a = vc.alpha();
 
-        HudDrawHelper.fillCircle(g, vc.cx(), vc.cy(), radius + 2, HudDrawHelper.withAlpha(0xFF0A0D14, a * 0.55f));
-        HudDrawHelper.fillCircle(g, vc.cx(), vc.cy(), radius, HudDrawHelper.withAlpha(main, a * 0.88f));
-        HudDrawHelper.fillCircle(g, vc.cx(), vc.cy(), Math.max(4, radius - 5), HudDrawHelper.withAlpha(inner, a * 0.65f));
-        HudDrawHelper.drawCircleOutline(g, vc.cx(), vc.cy(), radius, vc.hovered() ? 3 : 2,
+        g.fillCircle(vc.cx(), vc.cy(), radius + 2, HudDrawHelper.withAlpha(0xFF0A0D14, a * 0.55f));
+        g.fillCircle(vc.cx(), vc.cy(), radius, HudDrawHelper.withAlpha(main, a * 0.88f));
+        g.fillCircle(vc.cx(), vc.cy(), Math.max(4, radius - 5), HudDrawHelper.withAlpha(inner, a * 0.65f));
+        g.drawCircleOutline(vc.cx(), vc.cy(), radius, vc.hovered() ? 3 : 2,
                 vc.hovered() ? HudDrawHelper.withAlpha(0xFFFFFFFF, Math.min(1.0f, a + 0.15f))
                         : HudDrawHelper.withAlpha(0xFFF5F8FF, a * 0.95f));
 
         int approachR = Math.max(radius, Math.round(radius * vc.approachScale()));
         if (approachR > radius) {
-            HudDrawHelper.drawCircleOutline(g, vc.cx(), vc.cy(), approachR, 2,
+            g.drawCircleOutline(vc.cx(), vc.cy(), approachR, 2,
                     HudDrawHelper.withAlpha(main, Math.clamp(0.30f + a * 0.65f, 0.0f, 1.0f)));
         }
     }
 
-    private void renderFollowPoints(GuiGraphicsExtractor g, int radius, int approachMs, int elapsedMs) {
+    private void renderFollowPoints(RhythmCanvas g, int radius, int approachMs, int elapsedMs) {
         List<RhythmPattern.OsuCircle> circles = chart.circles();
         boolean[] resolved = controller.resolved();
         for (int i = 0; i < circles.size() - 1; i++) {
@@ -303,23 +281,23 @@ public final class OsuScreen extends RhythmScreenBase {
     }
 
     @Override
-    public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
-        cursorX = event.x();
-        cursorY = event.y();
-        if (phase == Phase.PLAYING && (event.button() == 0 || event.button() == 1)) {
-            controller.triggerAt(event.x(), event.y(), this.width, this.height);
+    protected boolean onRhythmMouseClicked(double mouseX, double mouseY, int button) {
+        cursorX = mouseX;
+        cursorY = mouseY;
+        if (phase == Phase.PLAYING && (button == 0 || button == 1)) {
+            controller.triggerAt(mouseX, mouseY, this.width, this.height);
             return true;
         }
-        return super.mouseClicked(event, doubleClick);
+        return super.onRhythmMouseClicked(mouseX, mouseY, button);
     }
 
     @Override
-    public boolean keyPressed(KeyEvent event) {
+    protected boolean onRhythmKeyPressed(int keyCode, int scanCode, int modifiers) {
         if (phase == Phase.PLAYING) {
-            InputConstants.Key pressed = InputConstants.getKey(event);
+            InputConstants.Key pressed = RhythmClientCompat.getInputKey(keyCode, scanCode, modifiers);
             boolean isTrigger = (pressed != InputConstants.UNKNOWN && (pressed.equals(primaryKey) || pressed.equals(secondaryKey)))
-                    || (allowPianoKeys && (RhythmKeyBindings.resolveLane(event, 2) >= 0
-                    || event.key() == InputConstants.KEY_D || event.key() == InputConstants.KEY_F));
+                    || (allowPianoKeys && (RhythmKeyBindings.resolveLane(keyCode, scanCode, modifiers, 2) >= 0
+                    || keyCode == InputConstants.KEY_D || keyCode == InputConstants.KEY_F));
             if (isTrigger) {
                 if (heldKeys.add(pressed)) {
                     controller.triggerAt(cursorX, cursorY, this.width, this.height);
@@ -327,14 +305,14 @@ public final class OsuScreen extends RhythmScreenBase {
                 return true;
             }
         }
-        return super.keyPressed(event);
+        return super.onRhythmKeyPressed(keyCode, scanCode, modifiers);
     }
 
     @Override
-    public boolean keyReleased(KeyEvent event) {
-        if (heldKeys.remove(InputConstants.getKey(event))) {
+    protected boolean onRhythmKeyReleased(int keyCode, int scanCode, int modifiers) {
+        if (heldKeys.remove(RhythmClientCompat.getInputKey(keyCode, scanCode, modifiers))) {
             return true;
         }
-        return super.keyReleased(event);
+        return super.onRhythmKeyReleased(keyCode, scanCode, modifiers);
     }
 }

@@ -1,5 +1,6 @@
 package com.hs1n.rhythmcraft.core;
 
+import com.hs1n.rhythmcraft.compat.RhythmClientCompat;
 import com.hs1n.rhythmcraft.config.RhythmConfigOpener;
 import com.hs1n.rhythmcraft.core.catchgame.CatchScreen;
 import com.hs1n.rhythmcraft.core.duel.DuelScreen;
@@ -8,7 +9,6 @@ import com.hs1n.rhythmcraft.core.piano.PianoScreen;
 import com.hs1n.rhythmcraft.core.pulse.PulseScreen;
 import com.hs1n.rhythmcraft.network.RhythmPayloads;
 import dev.architectury.event.events.client.ClientTickEvent;
-import dev.architectury.networking.NetworkManager;
 import net.minecraft.client.Minecraft;
 
 public final class RhythmClient {
@@ -20,12 +20,12 @@ public final class RhythmClient {
         RhythmKeyBindings.register();
 
         ClientTickEvent.CLIENT_POST.register(mc -> {
-            if (RhythmKeyBindings.consumeOpenConfig() && mc.gui.screen() == null) {
+            if (RhythmKeyBindings.consumeOpenConfig() && RhythmClientCompat.getScreen(mc) == null) {
                 RhythmConfigOpener.openFromKeybind(mc);
             }
         });
 
-        NetworkManager.registerS2C(
+        RhythmClientCompat.registerS2C(
                 RhythmPayloads.StartSessionPayload.TYPE,
                 RhythmPayloads.StartSessionPayload.STREAM_CODEC,
                 (payload, ctx) -> ctx.queue(() -> {
@@ -37,10 +37,10 @@ public final class RhythmClient {
                         case PULSE -> new PulseScreen(payload);
                     };
                     activeScreen = screen;
-                    Minecraft.getInstance().gui.setScreen(screen);
+                    RhythmClientCompat.setScreen(Minecraft.getInstance(), screen);
                 })
         );
-        NetworkManager.registerS2C(
+        RhythmClientCompat.registerS2C(
                 RhythmPayloads.ServerAbortPayload.TYPE,
                 RhythmPayloads.ServerAbortPayload.STREAM_CODEC,
                 (payload, ctx) -> ctx.queue(() -> {
@@ -49,7 +49,7 @@ public final class RhythmClient {
                     }
                 })
         );
-        NetworkManager.registerS2C(
+        RhythmClientCompat.registerS2C(
                 RhythmPayloads.SessionResultPayload.TYPE,
                 RhythmPayloads.SessionResultPayload.STREAM_CODEC,
                 (payload, ctx) -> ctx.queue(() -> {

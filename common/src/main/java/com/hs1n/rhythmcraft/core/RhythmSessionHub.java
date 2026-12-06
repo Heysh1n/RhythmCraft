@@ -1,6 +1,7 @@
 package com.hs1n.rhythmcraft.core;
 
 import com.hs1n.rhythmcraft.Rhythmcraft;
+import com.hs1n.rhythmcraft.compat.RhythmCompat;
 import com.hs1n.rhythmcraft.config.RhythmCraftConfig;
 import com.hs1n.rhythmcraft.network.RhythmPayloads;
 import dev.architectury.networking.NetworkManager;
@@ -258,7 +259,7 @@ public final class RhythmSessionHub {
             String reason = entry.handler.invalidFinishAbortReason();
             sendServerAbort(player, entry.sessionId, entry.feature, reason);
             if (reason != null && !reason.isEmpty()) {
-                player.sendOverlayMessage(Component.translatable(reason).withStyle(ChatFormatting.RED));
+                RhythmCompat.sendOverlay(player, Component.translatable(reason).withStyle(ChatFormatting.RED));
             }
             return;
         }
@@ -395,7 +396,7 @@ public final class RhythmSessionHub {
         if (player != null) {
             sendServerAbort(player, entry.sessionId, entry.feature, reasonKey);
             if (reasonKey != null && !reasonKey.isEmpty()) {
-                player.sendOverlayMessage(Component.translatable(reasonKey).withStyle(ChatFormatting.RED));
+                RhythmCompat.sendOverlay(player, Component.translatable(reasonKey).withStyle(ChatFormatting.RED));
             }
         }
     }

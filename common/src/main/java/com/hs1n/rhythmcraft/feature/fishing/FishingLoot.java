@@ -2,16 +2,15 @@ package com.hs1n.rhythmcraft.feature.fishing;
 
 import com.hs1n.heynightlib.util.ModCompat;
 import com.hs1n.rhythmcraft.Rhythmcraft;
+import com.hs1n.rhythmcraft.compat.RhythmCompat;
 import com.hs1n.rhythmcraft.core.HitRating;
 import com.hs1n.rhythmcraft.core.RhythmMode;
 import com.hs1n.rhythmcraft.core.RhythmPattern;
-import net.minecraft.advancements.triggers.CriteriaTriggers;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -103,7 +102,7 @@ public final class FishingLoot {
     private static FishingTier classifyStack(ItemStack stack) {
         Item item = stack.getItem();
         if (ModCompat.isModLoaded(LIFE_XP_MOD_ID)) {
-            Identifier key = BuiltInRegistries.ITEM.getKey(item);
+            var key = BuiltInRegistries.ITEM.getKey(item);
             if (LIFE_XP_MOD_ID.equals(key.getNamespace()) && LIFE_XP_RARE_ITEMS.contains(key.getPath())) {
                 return FishingTier.RARE;
             }
@@ -160,7 +159,7 @@ public final class FishingLoot {
 
     public static void spawnAwardedItems(ServerPlayer player, ServerLevel level, FishingHook hook,
                                          ItemStack rodStack, List<ItemStack> awarded) {
-        CriteriaTriggers.FISHING_ROD_HOOKED.trigger(player, rodStack, hook, awarded);
+        RhythmCompat.triggerFishingRodHooked(player, rodStack, hook, awarded);
         for (ItemStack stack : awarded) {
             ItemEntity entity = new ItemEntity(level, hook.getX(), hook.getY(), hook.getZ(), stack);
             double dx = player.getX() - hook.getX();

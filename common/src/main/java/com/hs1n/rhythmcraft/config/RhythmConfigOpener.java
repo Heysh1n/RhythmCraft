@@ -1,6 +1,7 @@
 package com.hs1n.rhythmcraft.config;
 
 import com.hs1n.heynightlib.util.ModCompat;
+import com.hs1n.rhythmcraft.compat.RhythmClientCompat;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.AlertScreen;
@@ -23,13 +24,11 @@ public final class RhythmConfigOpener {
         Minecraft mc = Minecraft.getInstance();
         Component msg = missingYaclMessage();
         if (mc != null && mc.player != null) {
-            mc.player.sendSystemMessage(msg);
+            RhythmClientCompat.sendChatMessage(mc, msg);
             return parent;
         }
         return new AlertScreen(
-                () -> {
-                    if (mc != null) mc.gui.setScreen(parent);
-                },
+                () -> RhythmClientCompat.setScreen(mc, parent),
                 Component.translatable("rhythmcraft.config.title"),
                 msg
         );
@@ -38,11 +37,11 @@ public final class RhythmConfigOpener {
     public static void openFromKeybind(Minecraft mc) {
         if (mc == null) return;
         if (isYaclLoaded()) {
-            mc.gui.setScreen(YaclConfigScreen.create(null));
+            RhythmClientCompat.setScreen(mc, YaclConfigScreen.create(null));
             return;
         }
         if (mc.player != null) {
-            mc.player.sendSystemMessage(missingYaclMessage());
+            RhythmClientCompat.sendChatMessage(mc, missingYaclMessage());
         }
     }
 

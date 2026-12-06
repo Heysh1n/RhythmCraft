@@ -1,5 +1,6 @@
 package com.hs1n.rhythmcraft.feature.archaeology;
 
+import com.hs1n.rhythmcraft.compat.RhythmCompat;
 import com.hs1n.rhythmcraft.config.RhythmCraftConfig;
 import com.hs1n.rhythmcraft.core.HitRating;
 import com.hs1n.rhythmcraft.core.RhythmFeatureType;
@@ -11,7 +12,6 @@ import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -127,12 +127,12 @@ public final class ArchaeologyFeature {
                                 upgradedRare = rarityScore(best) >= 3;
                             }
                         } else {
-                            beAcc.rhythmcraft$unpackLootTable(level, sp, currentBrush);
+                            RhythmCompat.unpackBrushableLoot(be, level, sp, currentBrush);
                         }
 
                         ItemStack primaryFound = beAcc.rhythmcraft$item().copy();
                         String foundName = primaryFound.isEmpty() ? "" : primaryFound.getHoverName().getString();
-                        beAcc.rhythmcraft$brushingCompleted(level, sp, currentBrush);
+                        RhythmCompat.completeBrushable(be, level, sp, currentBrush);
                         if (!currentBrush.isEmpty()) {
                             currentBrush.hurtAndBreak(1, sp, brushSlot);
                         }
@@ -252,9 +252,7 @@ public final class ArchaeologyFeature {
         List<ResolvedEntry> valid = new ArrayList<>(pool.size());
         for (RhythmCraftConfig.ValuableTrophyEntry entry : pool) {
             if (entry == null || entry.itemId == null || entry.itemId.isBlank()) continue;
-            Identifier id = Identifier.tryParse(entry.itemId.trim());
-            if (id == null) continue;
-            Item item = BuiltInRegistries.ITEM.getOptional(id).orElse(null);
+            Item item = RhythmCompat.findItemById(entry.itemId);
             if (item == null || item == Items.AIR) continue;
             int min = Math.max(1, entry.minCount);
             int max = Math.max(min, entry.maxCount);
@@ -284,7 +282,7 @@ public final class ArchaeologyFeature {
     private static void giveOrDrop(ServerPlayer player, ItemStack stack) {
         if (stack == null || stack.isEmpty()) return;
         if (!player.getInventory().add(stack)) {
-            player.drop(stack, false);
+            RhythmCompat.dropItem(player, stack);
         }
     }
 

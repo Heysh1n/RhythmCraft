@@ -1,40 +1,34 @@
 package com.hs1n.rhythmcraft.core;
 
 import com.hs1n.heynightlib.client.HudDrawHelper;
-import com.hs1n.rhythmcraft.Rhythmcraft;
+import com.hs1n.rhythmcraft.compat.RhythmCanvas;
+import com.hs1n.rhythmcraft.compat.RhythmScreenAdapter;
 import com.hs1n.rhythmcraft.feature.fishing.FishingCatchPreview;
 import com.hs1n.rhythmcraft.network.RhythmNetworking;
 import com.hs1n.rhythmcraft.network.RhythmPayloads;
 import com.mojang.blaze3d.platform.InputConstants;
 import net.minecraft.ChatFormatting;
-import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
-import net.minecraft.client.gui.screens.Screen;
-import net.minecraft.client.input.KeyEvent;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.Identifier;
 
 import java.util.ArrayList;
 import java.util.List;
 
-public abstract class RhythmScreenBase extends Screen {
+public abstract class RhythmScreenBase extends RhythmScreenAdapter {
     protected enum Phase { PLAYING, AWAITING_RESULT, SHOWING_RESULT }
 
     protected static final long RESULT_AUTO_CLOSE_MS = 3500L;
 
-    protected static final Identifier TEX_PERFECT_NOTE_GOLD =
-            Identifier.fromNamespaceAndPath(Rhythmcraft.MOD_ID, "textures/particle/perfect_note_gold.png");
-    protected static final Identifier TEX_PERFECT_NOTE_CHORD =
-            Identifier.fromNamespaceAndPath(Rhythmcraft.MOD_ID, "textures/particle/perfect_note_chord.png");
-    protected static final Identifier TEX_PERFECT_NOTE_SPARK =
-            Identifier.fromNamespaceAndPath(Rhythmcraft.MOD_ID, "textures/particle/perfect_note_spark.png");
+    protected static final String TEX_PERFECT_NOTE_GOLD = "textures/particle/perfect_note_gold.png";
+    protected static final String TEX_PERFECT_NOTE_CHORD = "textures/particle/perfect_note_chord.png";
+    protected static final String TEX_PERFECT_NOTE_SPARK = "textures/particle/perfect_note_spark.png";
 
     private static final int MAX_PERFECT_PARTICLES = 48;
     private static final long PERFECT_PARTICLE_LIFE_MS = 720L;
 
     private record PerfectHudParticle(
             float startX, float startY, float vx, float vy,
-            Identifier texture, int tintRgb, int size, long bornMs, long lifeMs
+            String texturePath, int tintRgb, int size, long bornMs, long lifeMs
     ) {}
 
     private static final String[][] DIGITS = {
@@ -170,12 +164,12 @@ public abstract class RhythmScreenBase extends Screen {
 
     protected abstract void stepPlayback();
 
-    protected abstract void renderGameplay(GuiGraphicsExtractor g, int mouseX, int mouseY);
+    protected abstract void renderGameplay(RhythmCanvas g, int mouseX, int mouseY);
 
-    protected void renderResultBackdrop(GuiGraphicsExtractor g) {}
+    protected void renderResultBackdrop(RhythmCanvas g) {}
 
     @Override
-    public void extractRenderState(GuiGraphicsExtractor g, int mouseX, int mouseY, float partialTick) {
+    protected void renderRhythm(RhythmCanvas g, int mouseX, int mouseY, float partialTick) {
         if (phase == Phase.PLAYING) {
             stepPlayback();
         }
@@ -185,26 +179,25 @@ public abstract class RhythmScreenBase extends Screen {
         } else {
             renderGameplay(g, mouseX, mouseY);
         }
-        super.extractRenderState(g, mouseX, mouseY, partialTick);
     }
 
     @Override
-    public boolean keyPressed(KeyEvent event) {
-        if (event.key() == InputConstants.KEY_ESCAPE) {
+    protected boolean onRhythmKeyPressed(int keyCode, int scanCode, int modifiers) {
+        if (keyCode == InputConstants.KEY_ESCAPE) {
             if (phase == Phase.SHOWING_RESULT) {
                 super.onClose();
             }
             return true;
         }
         if (phase == Phase.SHOWING_RESULT
-                && (event.key() == InputConstants.KEY_SPACE || event.key() == InputConstants.KEY_RETURN)) {
+                && (keyCode == InputConstants.KEY_SPACE || keyCode == InputConstants.KEY_RETURN)) {
             super.onClose();
             return true;
         }
-        return super.keyPressed(event);
+        return false;
     }
 
-    protected void renderResultCard(GuiGraphicsExtractor g, RhythmPayloads.SessionResultPayload r) {
+    protected void renderResultCard(RhythmCanvas g, RhythmPayloads.SessionResultPayload r) {
         int cardW = 268;
         int cardH = 172;
         int cardX = (this.width - cardW) / 2;
@@ -213,7 +206,7 @@ public abstract class RhythmScreenBase extends Screen {
         HitRating.Outcome outcome = HitRating.Outcome.fromOrdinal(r.outcomeOrdinal());
         int accent = outcome.accentColor();
 
-        HudDrawHelper.drawPanel(g, cardX, cardY, cardW, cardH, 0xE6101218, accent);
+        g.drawPanel(cardX, cardY, cardW, cardH, 0xE6101218, accent);
         g.fill(cardX + 12, cardY + 28, cardX + cardW - 12, cardY + 29, 0xFF343846);
         g.nextStratum();
 
@@ -304,7 +297,7 @@ public abstract class RhythmScreenBase extends Screen {
         perfectParticles.add(particle);
     }
 
-    protected void renderPerfectMultiNoteParticles(GuiGraphicsExtractor g) {
+    protected void renderPerfectMultiNoteParticles(RhythmCanvas g) {
         if (perfectParticles.isEmpty()) return;
         long now = System.currentTimeMillis();
         perfectParticles.removeIf(p -> now - p.bornMs() >= p.lifeMs());
@@ -315,11 +308,11 @@ public abstract class RhythmScreenBase extends Screen {
             int drawY = Math.round(p.startY() + p.vy() * easeOut + 14.0f * t * t) - p.size() / 2;
             float alpha = t < 0.18f ? (t / 0.18f) : (1.0f - (t - 0.18f) / 0.82f);
             int argb = HudDrawHelper.withAlpha(0xFF000000 | (p.tintRgb() & 0x00FFFFFF), Math.clamp(alpha, 0.0f, 1.0f));
-            HudDrawHelper.drawTextureTinted(g, p.texture(), drawX, drawY, 0.0f, 0.0f, p.size(), p.size(), p.size(), p.size(), argb);
+            g.drawTextureTinted(p.texturePath(), drawX, drawY, 0.0f, 0.0f, p.size(), p.size(), p.size(), p.size(), argb);
         }
     }
 
-    protected void renderPerfectChordBadge(GuiGraphicsExtractor g, int centerX, int topY, int perfectStreak) {
+    protected void renderPerfectChordBadge(RhythmCanvas g, int centerX, int topY, int perfectStreak) {
         if (perfectStreak < RhythmSoundPlayer.PERFECT_CHORD_MIN_STREAK) return;
         Component label = Component.translatable("rhythmcraft.hud.perfect_chord", perfectStreak).withStyle(ChatFormatting.BOLD);
         int pillW = Math.max(66, 22 + this.font.width(label));
@@ -328,8 +321,8 @@ public abstract class RhythmScreenBase extends Screen {
         int y = Math.clamp(topY, 4, Math.max(4, this.height - pillH - 4));
         int border = perfectStreak >= 6 ? 0xFF55E2E9 : 0xFFFFD700;
 
-        HudDrawHelper.drawPanel(g, x, y, pillW, pillH, 0xCC12141E, border);
-        HudDrawHelper.drawTexture(g, TEX_PERFECT_NOTE_CHORD, x + 3, y + 2, 12, 12);
+        g.drawPanel(x, y, pillW, pillH, 0xCC12141E, border);
+        g.drawTexture(TEX_PERFECT_NOTE_CHORD, x + 3, y + 2, 12, 12);
         g.nextStratum();
         g.text(this.font, label, x + 18, y + 4, 0xFFFFE57F, true);
     }
@@ -340,7 +333,7 @@ public abstract class RhythmScreenBase extends Screen {
         return Math.max(76, 30 + this.font.width(label));
     }
 
-    protected void renderFishingCatchPreview(GuiGraphicsExtractor g, int leftX, int topY) {
+    protected void renderFishingCatchPreview(RhythmCanvas g, int leftX, int topY) {
         if (feature != RhythmFeatureType.FISHING || !catchPreview.hasPreview()) return;
         Component label = Component.translatable(catchPreview.translationKey()).withStyle(ChatFormatting.BOLD);
         int pillW = Math.max(76, 30 + this.font.width(label));
@@ -349,19 +342,19 @@ public abstract class RhythmScreenBase extends Screen {
         int y = Math.clamp(topY, 4, Math.max(4, this.height - pillH - 4));
         int border = (catchPreview.accentColor() & 0x00FFFFFF) | 0xDD000000;
 
-        HudDrawHelper.drawPanel(g, x, y, pillW, pillH, 0xCC0D1018, border);
-        HudDrawHelper.drawTexture(g, catchPreview.textureId(), x + 4, y + 3, 16, 16);
+        g.drawPanel(x, y, pillW, pillH, 0xCC0D1018, border);
+        g.drawTexture(catchPreview.texturePath(), x + 4, y + 3, 16, 16);
         g.nextStratum();
         g.text(this.font, label, x + 24, y + 7, catchPreview.accentColor(), true);
     }
 
-    protected void renderFishingCatchPreviewCentered(GuiGraphicsExtractor g, int centerX, int topY) {
+    protected void renderFishingCatchPreviewCentered(RhythmCanvas g, int centerX, int topY) {
         int pillW = fishingCatchPreviewWidth();
         if (pillW <= 0) return;
         renderFishingCatchPreview(g, centerX - pillW / 2, topY);
     }
 
-    protected static void drawBigNumber(GuiGraphicsExtractor g, int number, int centerX, int topY, int color) {
+    protected static void drawBigNumber(RhythmCanvas g, int number, int centerX, int topY, int color) {
         String s = String.valueOf(Math.max(0, number));
         int scale = 5;
         int charW = 5 * scale;

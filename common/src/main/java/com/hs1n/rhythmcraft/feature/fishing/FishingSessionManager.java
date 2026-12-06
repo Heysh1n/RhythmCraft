@@ -2,6 +2,7 @@ package com.hs1n.rhythmcraft.feature.fishing;
 
 import com.hs1n.heynightlib.util.ModCompat;
 import com.hs1n.rhythmcraft.Rhythmcraft;
+import com.hs1n.rhythmcraft.compat.RhythmCompat;
 import com.hs1n.rhythmcraft.config.RhythmCraftConfig;
 import com.hs1n.rhythmcraft.core.HitRating;
 import com.hs1n.rhythmcraft.core.RhythmDifficulty;
@@ -140,7 +141,7 @@ public final class FishingSessionManager {
 
         int countdownMs = Math.clamp(cfg.startCountdownSec, 0, 10) * 1000;
         FishingSession session = new FishingSession(
-                player.getUUID(), hook, level, rodHand, player.getInventory().getSelectedSlot(),
+                player.getUUID(), hook, level, rodHand, RhythmCompat.getSelectedSlot(player.getInventory()),
                 effectiveLuck, mode, tier, timbre, preRolledLoot,
                 cfg.perfectBonusDropChance, cfg.allowInCreative, cfg.abortOnDamage, cfg.announceRareCatch,
                 cfg.waterLostGraceTicks
@@ -183,7 +184,7 @@ public final class FishingSessionManager {
 
                 ItemStack rod = player.getItemInHand(session.rodHand);
                 if (rod.isEmpty() || !(rod.getItem() instanceof FishingRodItem)
-                        || (session.rodHand == InteractionHand.MAIN_HAND && player.getInventory().getSelectedSlot() != session.initialSlot)) {
+                        || (session.rodHand == InteractionHand.MAIN_HAND && RhythmCompat.getSelectedSlot(player.getInventory()) != session.initialSlot)) {
                     discardHook(hook);
                     session.invalidFinishReason = "rhythmcraft.fishing.abort.rod_changed";
                     return null;
@@ -221,7 +222,7 @@ public final class FishingSessionManager {
                 }
                 ItemStack rod = player.getItemInHand(session.rodHand);
                 boolean wrongSlot = session.rodHand == InteractionHand.MAIN_HAND
-                        && player.getInventory().getSelectedSlot() != session.initialSlot;
+                        && RhythmCompat.getSelectedSlot(player.getInventory()) != session.initialSlot;
                 if (rod.isEmpty() || !(rod.getItem() instanceof FishingRodItem) || wrongSlot) {
                     return "rhythmcraft.fishing.abort.rod_changed";
                 }

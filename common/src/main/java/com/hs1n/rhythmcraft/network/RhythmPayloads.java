@@ -1,12 +1,11 @@
 package com.hs1n.rhythmcraft.network;
 
-import com.hs1n.rhythmcraft.Rhythmcraft;
+import com.hs1n.rhythmcraft.compat.RhythmCompat;
 import com.hs1n.rhythmcraft.core.HitRating;
 import com.hs1n.rhythmcraft.core.RhythmPattern;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
-import net.minecraft.resources.Identifier;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -16,8 +15,8 @@ public final class RhythmPayloads {
 
     private RhythmPayloads() {}
 
-    private static Identifier id(String path) {
-        return Identifier.fromNamespaceAndPath(Rhythmcraft.MOD_ID, path);
+    private static <T extends CustomPacketPayload> CustomPacketPayload.Type<T> payloadType(String path) {
+        return RhythmCompat.payloadType(path);
     }
 
     public record StartSessionPayload(
@@ -68,7 +67,7 @@ public final class RhythmPayloads {
                     xpLossPerMiss, baseCatchXp, perfectBonusXp, noteScrollTimeMs, countdownMs, serverStartTimeMs, "");
         }
 
-        public static final Type<StartSessionPayload> TYPE = new Type<>(id("session_start"));
+        public static final Type<StartSessionPayload> TYPE = payloadType("session_start");
 
         public static final StreamCodec<FriendlyByteBuf, StartSessionPayload> STREAM_CODEC = StreamCodec.of(
                 (buf, p) -> {
@@ -139,7 +138,7 @@ public final class RhythmPayloads {
             int clientElapsedMs,
             List<HitRating.NoteInput> inputs
     ) implements CustomPacketPayload {
-        public static final Type<FinishSessionPayload> TYPE = new Type<>(id("session_finish"));
+        public static final Type<FinishSessionPayload> TYPE = payloadType("session_finish");
 
         public static final StreamCodec<FriendlyByteBuf, FinishSessionPayload> STREAM_CODEC = StreamCodec.of(
                 (buf, p) -> {
@@ -175,7 +174,7 @@ public final class RhythmPayloads {
     }
 
     public record ClientAbortPayload(long sessionId, int featureOrdinal) implements CustomPacketPayload {
-        public static final Type<ClientAbortPayload> TYPE = new Type<>(id("session_abort_c2s"));
+        public static final Type<ClientAbortPayload> TYPE = payloadType("session_abort_c2s");
 
         public static final StreamCodec<FriendlyByteBuf, ClientAbortPayload> STREAM_CODEC = StreamCodec.of(
                 (buf, p) -> {
@@ -192,7 +191,7 @@ public final class RhythmPayloads {
     }
 
     public record ServerAbortPayload(long sessionId, int featureOrdinal, String reasonKey) implements CustomPacketPayload {
-        public static final Type<ServerAbortPayload> TYPE = new Type<>(id("session_abort_s2c"));
+        public static final Type<ServerAbortPayload> TYPE = payloadType("session_abort_s2c");
 
         public static final StreamCodec<FriendlyByteBuf, ServerAbortPayload> STREAM_CODEC = StreamCodec.of(
                 (buf, p) -> {
@@ -225,7 +224,7 @@ public final class RhythmPayloads {
             String summaryText,
             boolean bonusTriggered
     ) implements CustomPacketPayload {
-        public static final Type<SessionResultPayload> TYPE = new Type<>(id("session_result"));
+        public static final Type<SessionResultPayload> TYPE = payloadType("session_result");
 
         public static final StreamCodec<FriendlyByteBuf, SessionResultPayload> STREAM_CODEC = StreamCodec.of(
                 (buf, p) -> {
