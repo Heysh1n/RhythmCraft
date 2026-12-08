@@ -52,7 +52,7 @@
   <a href="https://modrinth.com/mod/heynightlib"><img src="https://i.imgur.com/PE97aWD.png" alt="HeyNightLib" width="96" height="96"></a>
 </p>
 
-- **HeyNightLib** (`>= 1.0.0`) — [Modrinth](https://modrinth.com/mod/heynightlib) (Required)
-- **Architectury API** (`>= 13.0.0`) — [Modrinth](https://modrinth.com/mod/architectury-api) (Required)
-- **Fabric API** — [Modrinth](https://modrinth.com/mod/fabric-api) (Required on Fabric)
-- **YetAnotherConfigLib (YACL)** — [Modrinth](https://modrinth.com/mod/yacl) (Optional, Client)
+- **HeyNightLib** (`>= 1.0.0`) — [Github](https://github.com/hey-night/HeyNightLib)
+- **Architectury API** (`>= 13.0.0`) — [Github](https://github.com/architectury/architectury-api)
+- **Fabric API** — [Github](github.com/FabricMC/fabric-api) (Requirged on Fabric)
+- **YetAnotherConfigLib (YACL)** — [Github](https://github.com/isXander/YetAnotherConfigLib) (Optional, Client)
